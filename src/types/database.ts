@@ -7,14 +7,13 @@ interface AutoGenerate {
 export interface Personality extends AutoGenerate {
 	name: string;
 	description: string;
-	image: string;
-	instructions: string;
+	image: string | null;
 	skills: string[];
 }
 export interface Subscription extends AutoGenerate {
 	plan: "Free" | "Plus" | "Team";
 	price: number;
-	image: string;
+	image: string | null;
 	features: string[];
 }
 export interface Conversation extends AutoGenerate {
@@ -27,4 +26,3 @@ export interface Message extends AutoGenerate {
 	role: "user" | "assistant";
 	content: string;
 }
-export type ClientMessage = Pick<Message, "content" | "conversation_id" | "role" | "created_at">;

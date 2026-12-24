@@ -15,85 +15,89 @@ export default function Modal({ open = false, children, onClose }: Modal) {
 	const scrollY = useRef(0);
 	const [isAnimating, setIsAnimating] = useState(false);
 
-	const close = useCallback(() => onClose?.(), [onClose]);
+	const onCloseRef = useRef(onClose);
+	useEffect(() => {
+		onCloseRef.current = onClose;
+	});
+
+	const close = useCallback(() => onCloseRef.current?.(), []);
 
 	useEffect(() => {
 		const dialog = dialogRef.current;
-		if (!dialog) return;
+		if (!dialog || !open) return;
 
-		if (open) {
-			previousFocus.current = document.activeElement as HTMLElement;
-			scrollY.current = window.scrollY;
+		previousFocus.current = document.activeElement as HTMLElement;
+		scrollY.current = window.scrollY;
 
-			document.body.style.overflow = "hidden";
-			document.body.style.position = "fixed";
-			document.body.style.top = `-${scrollY.current}px`;
-			document.body.style.width = "100%";
+		document.body.style.overflow = "hidden";
+		document.body.style.position = "fixed";
+		document.body.style.top = `-${scrollY.current}px`;
+		document.body.style.width = "100%";
 
-			dialog.showModal();
+		if (!dialog.open) dialog.showModal();
+		requestAnimationFrame(() => setIsAnimating(true));
+		dialog.querySelector<HTMLElement>(FOCUSABLE)?.focus();
 
-			requestAnimationFrame(() => {
-				setIsAnimating(true);
-			});
+		const trap = (e: KeyboardEvent) => {
+			if (e.key !== "Tab") return;
+			const items = dialog.querySelectorAll<HTMLElement>(FOCUSABLE);
+			if (!items.length) return;
 
-			dialog.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+			const first = items[0];
+			const last = items[items.length - 1];
 
-			const trap = (e: KeyboardEvent) => {
-				if (e.key !== "Tab") return;
-				const items = dialog.querySelectorAll<HTMLElement>(FOCUSABLE);
-				if (!items.length) return;
+			if (e.shiftKey && document.activeElement === first) {
+				e.preventDefault();
+				last.focus();
+			} else if (!e.shiftKey && document.activeElement === last) {
+				e.preventDefault();
+				first.focus();
+			}
+		};
 
-				const first = items[0];
-				const last = items[items.length - 1];
+		const handleEscape = (e: KeyboardEvent) => {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				close();
+			}
+		};
 
-				if (e.shiftKey && document.activeElement === first) {
-					e.preventDefault();
-					last.focus();
-				} else if (!e.shiftKey && document.activeElement === last) {
-					e.preventDefault();
-					first.focus();
-				}
-			};
+		dialog.addEventListener("keydown", trap);
+		window.addEventListener("keydown", handleEscape, true);
 
-			const handleEscape = (e: KeyboardEvent) => {
-				if (e.key === "Escape") {
-					e.preventDefault();
-					close();
-				}
-			};
+		return () => {
+			dialog.removeEventListener("keydown", trap);
+			window.removeEventListener("keydown", handleEscape, true);
 
-			dialog.addEventListener("keydown", trap);
-			window.addEventListener("keydown", handleEscape, true);
-			return () => {
-				dialog.removeEventListener("keydown", trap);
-				window.removeEventListener("keydown", handleEscape, true);
-			};
-		} else {
-			// eslint-disable-next-line react-hooks/set-state-in-effect
-			setIsAnimating(false);
+			document.body.style.overflow = "";
+			document.body.style.position = "";
+			document.body.style.top = "";
+			document.body.style.width = "";
+			window.scrollTo(0, scrollY.current);
 
-			const dialogElement = dialog;
-			const handleTransitionEnd = () => {
-				dialogElement.removeEventListener("transitionend", handleTransitionEnd);
-
-				document.body.style.overflow = "";
-				document.body.style.position = "";
-				document.body.style.top = "";
-				document.body.style.width = "";
-
-				window.scrollTo(0, scrollY.current);
-
-				dialogElement.close();
-				previousFocus.current?.focus();
-			};
-
-			dialogElement.addEventListener("transitionend", handleTransitionEnd);
-
-			return () => {
-				dialogElement.removeEventListener("transitionend", handleTransitionEnd);
-			};
-		}
+			if (previousFocus.current?.isConnected) previousFocus.current.focus();
+		};
 	}, [open, close]);
+
+	useEffect(() => {
+		const dialog = dialogRef.current;
+		if (!dialog || open) return;
+
+		// eslint-disable-next-line react-hooks/set-state-in-effect
+		setIsAnimating(false);
+		if (!dialog.open) return;
+
+		const finish = () => {
+			if (dialog.open) dialog.close();
+		};
+		const timer = window.setTimeout(finish, 350);
+		dialog.addEventListener("transitionend", finish, { once: true });
+
+		return () => {
+			window.clearTimeout(timer);
+			dialog.removeEventListener("transitionend", finish);
+		};
+	}, [open]);
 
 	return (
 		<dialog
@@ -102,7 +106,7 @@ export default function Modal({ open = false, children, onClose }: Modal) {
 			className={`backdrop:bg-black/50 backdrop:backdrop-blur-[3px] outline-none 
 				bg-transparent p-0 m-auto
 				flex items-center justify-center
-				max-w-[calc(100%-2.4rem)] max-h-[85vh]
+				max-w-[calc(100%_-_2.4rem)] max-h-[85vh]
 				rounded-[1.2rem] overflow-visible
 				transition-[opacity,transform] duration-300 ease-out
 				${isAnimating ? "opacity-100 scale-100 pointer-events-auto" : "opacity-0 scale-95 pointer-events-none"}`}

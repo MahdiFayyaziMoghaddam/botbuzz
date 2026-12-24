@@ -1,4 +1,4 @@
-import { create, StateCreator } from "zustand";
+import { createStore, StateCreator } from "zustand";
 import { State } from "@/types/store";
 import { immer } from "zustand/middleware/immer";
 import { chatActions, type ChatActions } from "./chatActions";
@@ -9,12 +9,11 @@ import { messageActions, type MessageActions } from "./messageActions";
 
 interface Actions extends UIActions, UserActions, ChatActions, ConversationActions, MessageActions {}
 
-type AppStore = State & {
+export type AppStore = State & {
 	actions: Actions;
-	hydrate: (state: Partial<State>) => void;
 };
 
-const state: State = {
+const defaultState: State = {
 	pendingData: { state: false, content: "" },
 	isCollapsed: false,
 	isDrawerOpened: false,
@@ -45,10 +44,12 @@ export type CreateActionsProps = {
 	get: Parameters<StateCreator<AppStore, [["zustand/immer", never]]>>[1];
 };
 
-export const useAppStore = create<AppStore>()(
-	immer((set, get) => ({
-		...state,
-		actions: createActions({ set, get }),
-		hydrate: (partial) => useAppStore.setState((state) => Object.assign(state, partial))
-	}))
-);
+export const createAppStore = (initialState: Partial<State>) => {
+	return createStore<AppStore>()(
+		immer((set, get) => ({
+			...defaultState,
+			...initialState,
+			actions: createActions({ set, get })
+		}))
+	);
+};

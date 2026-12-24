@@ -1,28 +1,20 @@
-import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
-export async function proxy(request: NextRequest) {
+export function proxy(request: NextRequest) {
 	const pathname = request.nextUrl.pathname;
 	const headers = new Headers(request.headers);
-	headers.append("x-pathname", pathname);
+	headers.set("x-pathname", pathname);
 
-	const cookieStore = await cookies();
-	const isUserLoggedIn = cookieStore.getAll().some((cookie) => /sb-*/.test(cookie.name));
 	const isUnprotectedPathname = pathname === "/signin" || pathname === "/signup" || pathname === "/";
+	const hasAuthCookie = request.cookies
+		.getAll()
+		.some((cookie) => /^sb-[a-z0-9-]+-auth-token(?:\.\d+)?$/.test(cookie.name));
 
-	if (!isUserLoggedIn && !isUnprotectedPathname) {
-		return NextResponse.redirect(new URL("/signin", request.url), {
-			headers
-		});
+	if (!hasAuthCookie && !isUnprotectedPathname) {
+		return NextResponse.redirect(new URL("/signin", request.url), { headers });
 	}
 
-	const response = NextResponse.next({
-		request: {
-			headers
-		}
-	});
-
-	return response;
+	return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

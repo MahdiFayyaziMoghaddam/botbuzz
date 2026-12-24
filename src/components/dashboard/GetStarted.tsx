@@ -4,26 +4,41 @@ import Shapes7 from "@/components/icons/shapes7";
 import Shapes8 from "@/components/icons/shapes8";
 import Shapes9 from "@/components/icons/shapes9";
 import Image from "@/components/image/Image";
-import { useDashboardContext } from "@/contexts/DashboardContext";
+import { useDashboardActions } from "@/contexts/DashboardContext";
+import { useAppStore } from "@/contexts/DashboardContext";
 import { staticImages } from "../image/static-images";
+import Button from "../button/Button";
+import { useRouter } from "next/navigation";
 
 export default function GetStarted() {
-	const { state, sendPromptProcess } = useDashboardContext();
+	const router = useRouter();
+	const { sendPromptProcess } = useDashboardActions();
+	const personalities = useAppStore((s) => s.personalities);
+	const userPersonalityID = useAppStore((s) => s.userPersonalityID);
+	const isCompleting = useAppStore((s) => s.isCompleting);
 	const prompts = [
 		{ icon: <Shapes8 className="text-icon-cyan" />, text: "Create a crossword puzzle for me" },
 		{ icon: <Shapes7 className="text-icon-peach" />, text: "Plan a budget for my vacation" },
 		{ icon: <Shapes9 className="text-icon-green" />, text: "Ethical implications of AI" },
 		{ icon: <Shapes10 className="text-icon-yellow" />, text: "Calendar for the whole month" }
 	];
-	const personality = state.personalities.find(({ id }) => id === state.userPersonalityID);
+	const personality = personalities.find(({ id }) => id === userPersonalityID);
 	return (
 		<div className="flex flex-col items-center justify-center m-auto max-w-800 grow select-none px-16 max-lg:px-14 max-md:px-12 max-sm:px-10 max-xs:px-8">
-			<Image
-				src={staticImages[`${personality?.image}`] || staticImages.default}
-				alt="icon"
-				className="relative size-48 max-lg:size-40 max-md:size-32 max-sm:size-28 max-xs:size-24 rounded-[0.8rem] max-lg:rounded-[0.7rem] max-md:rounded-[0.6rem] max-sm:rounded-[0.5rem] max-xs:rounded-[0.4rem]"
-				title={personality?.name || "Assistant"}
-			/>
+			<Button
+				variant="ghost"
+				className="flex flex-col items-center p-0! gap-0!"
+				onClick={() => router.push("/personalities")}
+			>
+				<Image
+					src={staticImages[`${personality?.image}`] || staticImages.default}
+					alt="icon"
+					className="relative size-48 max-lg:size-40 max-md:size-32 max-sm:size-28 max-xs:size-24 rounded-[0.8rem] max-lg:rounded-[0.7rem] max-md:rounded-[0.6rem] max-sm:rounded-[0.5rem] max-xs:rounded-[0.4rem]"
+				/>
+				<p className="text-[1.6rem] max-lg:text-[1.4rem] max-md:text-[1.2rem] max-sm:text-[1.2rem] max-xs:text-[1.1rem] text-center text-btn-purple font-semibold! ">
+					{personality?.name}
+				</p>
+			</Button>
 			<p className="text-[2rem] max-xl:text-[1.8rem] max-lg:text-[1.6rem] max-md:text-[1.4rem] max-sm:text-[1.4rem] max-xs:text-[1.3rem] leading-[1.6] mt-16 max-lg:mt-14 max-md:mt-12 max-sm:mt-10 max-xs:mt-8 text-center">
 				Your Daily AI Assistant
 			</p>
@@ -33,7 +48,7 @@ export default function GetStarted() {
 						key={i}
 						className="bg-gradient-stroke rounded-[0.8rem] max-lg:rounded-[0.65rem] max-md:rounded-[0.45rem] max-sm:rounded-[0.35rem] max-xs:rounded-[0.25rem] p-[0.1rem] cursor-pointer outline-none"
 						onClick={() => {
-							if (state.isCompleting !== "COMPLETING") {
+							if (isCompleting !== "COMPLETING") {
 								sendPromptProcess(text);
 							}
 						}}

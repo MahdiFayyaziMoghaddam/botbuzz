@@ -1,16 +1,28 @@
 "use client";
 import ChatFooter from "@/components/dashboard/ChatFooter";
-import { useDashboardContext } from "@/contexts/DashboardContext";
+import { useAppStore } from "@/contexts/DashboardContext";
+import { usePathname } from "next/navigation";
 import React, { useEffect } from "react";
 
 export default function ChatLayout({ children }: { children: React.ReactNode }) {
-	const { state } = useDashboardContext();
+	const messages = useAppStore((s) => s.messages);
 	const messagesBoxRef = React.useRef<HTMLDivElement>(null);
+	const stickToBottom = React.useRef(true);
+	const previousPathname = React.useRef<string | null>(null);
+	const pathname = usePathname();
 
 	useEffect(() => {
-		if (!messagesBoxRef.current) return;
-		messagesBoxRef.current.scrollTo({ top: messagesBoxRef.current.scrollHeight, behavior: "smooth" });
-	}, [state.messages]);
+		const box = messagesBoxRef.current;
+		if (!box) return;
+
+		if (previousPathname.current !== pathname) {
+			previousPathname.current = pathname;
+			stickToBottom.current = true;
+		}
+
+		if (!stickToBottom.current) return;
+		box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+	}, [messages, pathname]);
 
 	return (
 		<>
@@ -18,6 +30,11 @@ export default function ChatLayout({ children }: { children: React.ReactNode }) 
 				<div
 					className="flex flex-col px-194 max-xl:px-130 max-lg:px-80 max-md:px-60 max-sm:px-30 max-xs:px-20 gap-32 max-lg:gap-28 max-md:gap-24 max-sm:gap-20 max-xs:gap-16 my-24 max-lg:my-20 max-md:my-16 max-sm:my-12 max-xs:my-10 shrink overflow-auto h-full"
 					ref={messagesBoxRef}
+					onScroll={() => {
+						const box = messagesBoxRef.current;
+						if (!box) return;
+						stickToBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+					}}
 				>
 					{children}
 				</div>

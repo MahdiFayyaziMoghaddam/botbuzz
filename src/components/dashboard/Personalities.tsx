@@ -1,14 +1,14 @@
 "use client";
 
-import { useDashboardContext } from "@/contexts/DashboardContext";
+import { useAppStore } from "@/contexts/DashboardContext";
 import CharacterCard from "./CharacterCard";
 
 export default function Personalities() {
-	const { state } = useDashboardContext();
+	const personalities = useAppStore((s) => s.personalities);
 	return (
 		<>
-			{state.personalities?.map(({ id, image, name, description, skills }) => (
-				<CharacterCard key={id} id={id} imgSrc={image} title={name} description={description} skills={skills} />
+			{personalities.map(({ id, image, name, description, skills }) => (
+				<CharacterCard key={id} id={id} imgSrc={image || ""} title={name} description={description} skills={skills} />
 			))}
 		</>
 	);

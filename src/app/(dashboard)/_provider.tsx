@@ -3,9 +3,9 @@ import Sidebar from "@/components/sidebar/Sidebar";
 import Topbar from "@/components/topbar/Topbar";
 import { DashboardContextProvider } from "@/contexts/DashboardContext";
 import { MediaQueryResult } from "@/types/breakpoint";
-import { State } from "@/types/reducer";
+import { State } from "@/types/store";
 import { usePathname } from "next/navigation";
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 
 export default function Provider({
 	children,
@@ -13,11 +13,10 @@ export default function Provider({
 	initialBreakpoint
 }: {
 	children: ReactNode;
-	initialState?: Partial<State>;
+	initialState: Partial<State>;
 	initialBreakpoint?: Partial<MediaQueryResult>;
 }) {
 	const pathname = usePathname();
-
 	return (
 		<>
 			<DashboardContextProvider initialState={initialState}>

@@ -36,7 +36,7 @@ export async function signup(formData: FormData) {
 		return { error: error.message };
 	}
 
-	redirect("/onboarding", "replace");
+	redirect("/personalities", "replace");
 }
 
 export async function signin(formData: FormData) {
@@ -63,7 +63,7 @@ export async function signin(formData: FormData) {
 export const signinWithGoogle = async (origin: string, redirectFrom?: "signin" | "signup") => {
 	const supabase = await createAuthClient();
 	const redirectTo =
-		redirectFrom === "signup" ? `${origin}/api/oauth?next=/onboarding` : `${origin}/api/oauth?next=/chat`;
+		redirectFrom === "signup" ? `${origin}/api/oauth?next=/personalities` : `${origin}/api/oauth?next=/chat`;
 	const { data, error } = await supabase.auth.signInWithOAuth({
 		provider: "google",
 		options: {
@@ -126,7 +126,7 @@ export const updateUser = async ({
 	let subscription = undefined;
 	if (subscriptionID) {
 		const { data } = await getSubscriptions();
-		subscription = data.find((sub) => sub.id === subscriptionID);
+		subscription = data?.find((sub) => sub.id === subscriptionID);
 		if (!subscription) return { error: "Subscription id is invalid" };
 	}
 	if (apiKey && typeof apiKey !== "string") return { error: "API key must be a string" };
@@ -164,7 +164,7 @@ export const uploadUserAvatar = async (file: File) => {
 		const supabase = await createDBClient();
 		const { user } = await getUser();
 
-		if (!user) {
+		if (!user?.id) {
 			return { error: "User not authenticated" };
 		}
 
@@ -176,18 +176,10 @@ export const uploadUserAvatar = async (file: File) => {
 		if (listError) {
 			return { error: listError.message };
 		}
-
-		if (data.length) {
-			const { error: removeError } = await supabase.storage
-				.from(AVATAR_BUCKET)
-				.remove(data.map(({ name }) => `${user.id}/${name}`));
-			if (removeError) {
-				return { error: removeError.message };
-			}
-		}
+		const existingFiles = data ?? [];
 
 		const { error: uploadError } = await supabase.storage.from(AVATAR_BUCKET).upload(filePath, buffer, {
-			contentType: "image/webp",
+			contentType: file.type || "application/octet-stream",
 			upsert: true,
 			cacheControl: "0"
 		});
@@ -202,8 +194,17 @@ export const uploadUserAvatar = async (file: File) => {
 			image: publicUrl
 		});
 		if (error) {
+			await supabase.storage.from(AVATAR_BUCKET).remove([filePath]);
 			return { error };
 		}
+
+		const oldFiles = existingFiles
+			.filter(({ name }) => name !== fileName)
+			.map(({ name }) => `${user.id}/${name}`);
+		if (oldFiles.length) {
+			await supabase.storage.from(AVATAR_BUCKET).remove(oldFiles);
+		}
+
 		return { data: publicUrl };
 	} catch (error) {
 		return {

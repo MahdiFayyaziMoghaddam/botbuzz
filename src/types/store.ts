@@ -1,12 +1,15 @@
-import { ClientMessage, Conversation, Personality, Subscription } from "./database";
+import { Message, Conversation, Personality, Subscription } from "./database";
 import { UserInfo } from "./user";
+import { PartialBy } from "./utils";
 
-type CompletingState = "COMPLETING" | "COMPLETED" | "NOT_COMPLETED";
+type CompletingState = "COMPLETING" | "NOT_COMPLETED";
 
 interface PendingData {
 	state: boolean;
 	content: string;
 }
+
+export type StoreMessage = PartialBy<Message, "updated_at"> & { pending?: boolean };
 
 export interface State {
 	pendingData: PendingData;
@@ -15,7 +18,7 @@ export interface State {
 	subscriptions: Subscription[];
 	personalities: Personality[];
 	conversations: Conversation[];
-	messages: ClientMessage[];
+	messages: StoreMessage[];
 	userAvatar: string;
 	userPrompt: string;
 	userPersonalityID: Personality["id"];

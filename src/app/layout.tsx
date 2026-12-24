@@ -37,8 +37,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
 	initialScale: 1,
-	colorScheme: "dark",
-	userScalable: false
+	colorScheme: "dark"
 };
 
 export default function RootLayout({

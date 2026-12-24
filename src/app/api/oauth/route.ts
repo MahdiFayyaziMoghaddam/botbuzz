@@ -5,11 +5,22 @@ export async function GET(request: NextRequest) {
 	const url = new URL(request.url);
 
 	const code = url.searchParams.get("code");
-	const next = url.searchParams.get("next") ?? "/chat";
+	const nextParam = url.searchParams.get("next") ?? "/chat";
+	const next =
+		nextParam.startsWith("/") && !nextParam.startsWith("//") && !nextParam.includes("\\") ? nextParam : "/chat";
 
-	if (code) {
+	if (!code) {
+		return NextResponse.redirect(new URL("/signin", request.url));
+	}
+
+	try {
 		const supabase = await createAuthClient();
-		await supabase.auth.exchangeCodeForSession(code);
+		const { error } = await supabase.auth.exchangeCodeForSession(code);
+		if (error) {
+			return NextResponse.redirect(new URL("/signin", request.url));
+		}
+	} catch {
+		return NextResponse.redirect(new URL("/signin", request.url));
 	}
 
 	return NextResponse.redirect(new URL(next, request.url));

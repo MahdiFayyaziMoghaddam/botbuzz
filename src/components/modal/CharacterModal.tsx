@@ -1,4 +1,4 @@
-import { useDashboardContext } from "@/contexts/DashboardContext";
+import { useAppStore } from "@/contexts/DashboardContext";
 import Button from "../button/Button";
 import Image from "../image/Image";
 import Modal from "./Modal";
@@ -16,7 +16,7 @@ interface CharacterModal extends ModalProps {
 
 export default function CharacterModal(props: CharacterModal) {
 	const router = useRouter();
-	const { dispatch } = useDashboardContext();
+	const setUserPersonalityId = useAppStore((s) => s.actions.setUserPersonalityId);
 	return (
 		<Modal onClose={props.onClose} open={props.open}>
 			<div className="flex gap-8 max-lg:gap-6 max-md:gap-5 max-sm:gap-4 max-xs:gap-3 outline-none overflow-hidden max-md:flex-col max-md:max-h-[85vh]">
@@ -36,7 +36,8 @@ export default function CharacterModal(props: CharacterModal) {
 						variant="solid"
 						className="mt-50 max-xl:mt-40 max-lg:mt-30 max-md:mt-20 max-sm:mt-16 max-xs:mt-12 w-full font-semibold! max-lg:text-[1.2rem] max-md:text-[1rem] max-sm:text-[1rem]"
 						onClick={() => {
-							dispatch({ type: "SET_USER_PERSONALITY_ID", payload: props.id });
+							setUserPersonalityId(props.id);
+							props.onClose?.();
 							router.replace("/chat");
 						}}
 					>

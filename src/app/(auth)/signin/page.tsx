@@ -34,9 +34,11 @@ export default function Signup() {
 						formData.append("password", data.password);
 
 						const { error } = await signin(formData);
-						if (error) toast.error(error);
-
 						setIsLoading(false);
+						if (error) {
+							toast.error(error);
+							return;
+						}
 						resetFormData();
 					}
 				}}

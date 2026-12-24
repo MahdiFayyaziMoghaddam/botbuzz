@@ -1,377 +1,112 @@
 "use client";
 import { updateUser, uploadUserAvatar } from "@/auth/actions";
-import { addConversation, addMessage, getMessages, removeConversation } from "@/database/actions";
-import useLoadingToast from "@/hooks/useLoadingToast";
-import { Conversation, Message, Subscription } from "@/types/database";
-import { Action, State } from "@/types/reducer";
-import { UserInfo } from "@/types/user";
-import { redirectAction } from "@/utils/redirect";
-import { useCompletion } from "@ai-sdk/react";
-import { usePathname } from "next/navigation";
 import {
-	createContext,
-	Dispatch,
-	ReactNode,
-	useCallback,
-	useContext,
-	useEffect,
-	useMemo,
-	useReducer,
-	useRef,
-	useState
-} from "react";
+	addConversation as createConversation,
+	removeConversation as deleteConversation,
+	addMessage as createMessage,
+	getMessages
+} from "@/database/actions";
+import useLoadingToast from "@/hooks/useLoadingToast";
+import { AppStore, createAppStore } from "@/store";
+import type { Conversation, Subscription } from "@/types/database";
+import type { State } from "@/types/store";
+import type { UserInfo } from "@/types/user";
+import { useCompletion } from "@ai-sdk/react";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
-import { reducer } from "./reducer";
-import { initialState } from "./initialState";
+import { StoreApi, useStore } from "zustand";
 
 interface Context {
-	state: State;
-	dispatch: Dispatch<Action>;
-	isPending: boolean;
-	setPendingMessage: Dispatch<string>;
-	completion: string;
-	updateUserAvatarAction: (file: File) => void;
-	addMessageAction: (
-		conversation_id: Message["conversation_id"],
-		role: Message["role"],
-		content: Message["content"]
-	) => Promise<{ completed: boolean }>;
-	updateMessagesAction: (conversation_id: Conversation["id"]) => Promise<{ completed: boolean }>;
-	addConversationAction: (personality_id: string, title?: string) => Promise<{ data: Conversation | null }>;
-	removeConversationAction: (id: Conversation["id"]) => void;
-	updateUserPlanAction: (id: Subscription["id"]) => void;
-	updateUserInfoAction: (userInfo: UserInfo) => void;
+	store: StoreApi<AppStore>;
+	updateUserAvatarAction: (file: File) => Promise<void>;
+	removeConversationAction: (id: Conversation["id"]) => Promise<void>;
+	updateUserPlanAction: (id: Subscription["id"]) => Promise<void>;
+	updateUserInfoAction: (userInfo: UserInfo) => Promise<void>;
 	updateUserNotificationAction: (notification: boolean) => void;
-	sendUserPromptAction: (prompt: string) => void;
 	sendPromptProcess: (prompt?: string) => Promise<void>;
 	stopPromptProcess: () => void;
-	updateUserAPIkeyAction: (apiKey: string) => void;
+	updateUserAPIkeyAction: (apiKey: string) => Promise<void>;
 }
 
 const DashboardContext = createContext<Context | null>(null);
 
+const errorMessage = (error: unknown) =>
+	error instanceof Error ? error.message : "Unexpected error, please try again.";
+
+const conversationIdFromPathname = (pathname: string) => {
+	if (!pathname.startsWith("/chat/")) return null;
+	return pathname.slice("/chat/".length).split("/")[0] || null;
+};
+
 export const DashboardContextProvider = ({
 	children,
-	initialState: initialStateProp
+	initialState
 }: {
 	children: ReactNode;
-	initialState?: Partial<State>;
+	initialState: Partial<State>;
 }) => {
-	const [{ state: isPending, content: pendingMessage }, setPendingData] = useState({ state: false, content: "" });
-	const setPendingMessage = useCallback((content: string) => setPendingData((prev) => ({ ...prev, content })), []);
-	const setIsPending = useCallback((state: boolean) => setPendingData((prev) => ({ ...prev, state })), []);
-	useLoadingToast(pendingMessage, isPending);
+	const [store] = useState(() => createAppStore(initialState));
+	const useAppStore = <T,>(selector: (state: AppStore) => T) => useStore(store, selector);
+	const { state: isPending, content: pendingMessage } = useAppStore((s) => s.pendingData);
+	const messages = useAppStore((s) => s.messages);
+	const userPersonalityID = useAppStore((s) => s.userPersonalityID);
+	const userAPIKey = useAppStore((s) => s.userAPIKey);
+	const userPrompt = useAppStore((s) => s.userPrompt);
+	const isCompleting = useAppStore((s) => s.isCompleting);
+	const {
+		setPendingMessage,
+		setIsPending,
+		setCompleting,
+		addConversation,
+		removeConversation,
+		updateUserPlan,
+		setNotificationStatus,
+		updateUserAvatar,
+		setUserInfo,
+		setUserPrompt,
+		updateUserApiKey,
+		addMessage,
+		removeMessage,
+		resolveMessage,
+		mergeMessages,
+		updateLastMessage
+	} = useAppStore((s) => s.actions);
 	const pathname = usePathname();
-	const [state, dispatch] = useReducer<State, [action: Action]>(reducer, { ...initialState, ...initialStateProp });
-	const inFlightRef = useRef(false);
-	const stopRequestedRef = useRef(false);
-	const completingTargetRef = useRef<string | null>(null);
-	const { complete, completion, stop } = useCompletion({
-		api: "/api/chat",
-		onFinish,
-		onError
-	});
+	const router = useRouter();
+	const activeStreamConversationId = useRef<string | null>(null);
+	const sendingRef = useRef(false);
+	useLoadingToast(pendingMessage, isPending);
 
-	const addMessageAction = useCallback(
-		async (conversation_id: Message["conversation_id"], role: Message["role"], content: Message["content"]) => {
-			setIsPending(true);
-			const { error } = await addMessage(conversation_id, role, content);
-			setIsPending(false);
-			if (error) {
-				const prevMessages = state.messages.slice(0, state.messages.length - 1);
-				dispatch({ type: "UPDATE_MESSAGES", payload: prevMessages });
-				toast.error(error.message);
-				return { completed: false };
-			}
-			return { completed: true };
+	const handleCompletionFinish = useCallback(
+		(_prompt: string, completion: string) => {
+			const conversationId = activeStreamConversationId.current;
+			if (conversationId && completion) updateLastMessage(completion, conversationId);
+			activeStreamConversationId.current = null;
+			setCompleting("NOT_COMPLETED");
 		},
-		[setIsPending, state.messages]
+		[setCompleting, updateLastMessage]
 	);
 
-	const updateMessagesAction = useCallback(
-		async (conversation_id: Conversation["id"]) => {
-			setIsPending(true);
-			const { data, error } = await getMessages(conversation_id);
-			setIsPending(false);
-			if (!error && data) {
-				const conversation = state.conversations.find((p) => p.id === conversation_id);
-				if (conversation) {
-					dispatch({
-						type: "SET_USER_PERSONALITY_ID",
-						payload: conversation.personality_id
-					});
-				}
-				dispatch({ type: "UPDATE_MESSAGES", payload: data });
-				return { completed: true };
-			}
-			if (error) {
-				toast.error(error.message);
-			}
-			return { completed: false };
+	const handleCompletionError = useCallback(
+		(error: Error) => {
+			activeStreamConversationId.current = null;
+			setCompleting("NOT_COMPLETED");
+			toast.error(error.message);
 		},
-		[dispatch, setIsPending, state.conversations]
+		[setCompleting]
 	);
 
-	const updateUserPlanAction = useCallback(
-		(id: Subscription["id"]) => {
-			setIsPending(true);
-			updateUser({ subscriptionID: id }).then(({ error }) => {
-				setIsPending(false);
-				if (error) {
-					toast.error(error);
-				} else {
-					const subscription = state.subscriptions.find((s) => s.id === id);
-					dispatch({ type: "UPDATE_USER_PLAN", payload: subscription! });
-				}
-			});
-		},
-		[dispatch, setIsPending, state.subscriptions]
+	const completionOptions = useMemo(
+		() => ({
+			api: "/api/chat",
+			onFinish: handleCompletionFinish,
+			onError: handleCompletionError
+		}),
+		[handleCompletionFinish, handleCompletionError]
 	);
 
-	const addConversationAction = useCallback(
-		async (personality_id: string, title?: string) => {
-			setIsPending(true);
-			const { data, error } = await addConversation(personality_id, title);
-			setIsPending(false);
-			if (error) {
-				toast.error(error.message);
-			}
-			if (!error && data) {
-				dispatch({ type: "ADD_CONVERSATION", payload: data });
-				return { data };
-			}
-			return { data: null };
-		},
-		[dispatch, setIsPending]
-	);
-
-	const removeConversationAction = useCallback(
-		(id: Conversation["id"]) => {
-			const prevConversation = state.conversations.find((c) => c.id === id);
-			dispatch({ type: "REMOVE_CONVERSATION", payload: id });
-			setIsPending(true);
-			removeConversation(id).then(({ error }) => {
-				setIsPending(false);
-				if (error) {
-					toast.error(error.message);
-					if (prevConversation) {
-						dispatch({ type: "ADD_CONVERSATION", payload: prevConversation });
-					}
-				}
-			});
-		},
-		[setIsPending, state.conversations]
-	);
-
-	const updateUserAvatarAction = useCallback(
-		(file: File) => {
-			setIsPending(true);
-			uploadUserAvatar(file).then(({ error, data }) => {
-				setIsPending(false);
-				if (error) {
-					toast.error(error);
-				}
-				if (!error && data) {
-					toast.success("User avatar updated successfully");
-					dispatch({ type: "UPDATE_USER_AVATAR", payload: data });
-				}
-			});
-		},
-		[dispatch, setIsPending]
-	);
-
-	const updateUserInfoAction = useCallback(
-		(userInfo: UserInfo) => {
-			setIsPending(true);
-			updateUser(userInfo).then(({ error }) => {
-				setIsPending(false);
-				if (error) {
-					toast.error(error);
-				} else {
-					toast.success("User information updated successfully");
-					dispatch({ type: "SET_USER_INFO", payload: { confirm: "", email: "", name: "", password: "" } });
-				}
-			});
-		},
-		[dispatch, setIsPending]
-	);
-
-	const updateUserNotificationAction = useCallback(
-		(notification: boolean) => {
-			switch (Notification.permission) {
-				case "denied": {
-					toast.error("Notification permission denied");
-					if (state.notification) {
-						dispatch({ type: "SET_NOTIFICATION_STATUS", payload: false });
-						updateUser({ notification: false });
-					}
-					break;
-				}
-
-				case "granted": {
-					dispatch({ type: "SET_NOTIFICATION_STATUS", payload: notification });
-					setIsPending(true);
-					updateUser({ notification }).then(({ error }) => {
-						setIsPending(false);
-						if (error) {
-							toast.error(error);
-							dispatch({ type: "SET_NOTIFICATION_STATUS", payload: !notification });
-						}
-					});
-					break;
-				}
-
-				case "default": {
-					Notification.requestPermission().then((permission) => {
-						dispatch({ type: "SET_NOTIFICATION_STATUS", payload: permission === "granted" });
-						setIsPending(true);
-						updateUser({ notification: permission === "granted" }).then(({ error }) => {
-							setIsPending(false);
-							if (error) {
-								toast.error(error);
-								dispatch({ type: "SET_NOTIFICATION_STATUS", payload: permission !== "granted" });
-							}
-						});
-					});
-					break;
-				}
-
-				default:
-					break;
-			}
-		},
-		[dispatch, state.notification, setIsPending]
-	);
-
-	const sendUserPromptAction = useCallback(
-		(prompt: string) => {
-			complete(prompt, { body: { personality_id: state.userPersonalityID, api_key: state.userAPIKey } });
-		},
-		[complete, state.userPersonalityID, state.userAPIKey]
-	);
-
-	const sendPromptProcess = useCallback(
-		async (prompt?: string) => {
-			if (inFlightRef.current) return;
-			const promptToSend = (prompt ?? state.userPrompt).trim();
-			if (!promptToSend) return;
-			inFlightRef.current = true;
-			stopRequestedRef.current = false;
-			const personalityId = state.userPersonalityID;
-			const isNewConversation = pathname === "/chat";
-			const prevMessagesSnapshot = state.messages;
-			dispatch({ type: "SET_USER_PROMPT", payload: "" });
-			dispatch({ type: "SET_COMPLETING", payload: "COMPLETING" });
-			try {
-				if (isNewConversation) {
-					const { data } = await addConversationAction(personalityId, promptToSend.split(" ").slice(0, 8).join(" "));
-					if (!data) {
-						dispatch({ type: "SET_COMPLETING", payload: "NOT_COMPLETED" });
-						return;
-					}
-					console.log("conversation created:", data);
-					dispatch({ type: "ADD_MESSAGE", payload: { content: promptToSend, conversation_id: data.id, role: "user" } });
-					const { completed } = await addMessageAction(data.id, "user", promptToSend);
-					if (!completed) {
-						dispatch({ type: "UPDATE_MESSAGES", payload: prevMessagesSnapshot });
-						dispatch({ type: "SET_COMPLETING", payload: "NOT_COMPLETED" });
-						return;
-					}
-					// Stop pressed before the stream started: keep the saved user message, no reply.
-					if (stopRequestedRef.current) {
-						dispatch({ type: "SET_COMPLETING", payload: "NOT_COMPLETED" });
-						return;
-					}
-					dispatch({ type: "ADD_MESSAGE", payload: { content: "", conversation_id: data.id, role: "assistant" } });
-					completingTargetRef.current = data.id;
-					sendUserPromptAction(promptToSend);
-					await redirectAction(`/chat/${data.id}`);
-				} else {
-					const conversation_id = pathname.split("chat/")[1];
-					if (!conversation_id) {
-						dispatch({ type: "SET_COMPLETING", payload: "NOT_COMPLETED" });
-						return;
-					}
-					console.log("conversation_id:", conversation_id);
-					dispatch({ type: "ADD_MESSAGE", payload: { content: promptToSend, conversation_id, role: "user" } });
-					const { completed } = await addMessageAction(conversation_id, "user", promptToSend);
-					if (!completed) {
-						dispatch({ type: "UPDATE_MESSAGES", payload: prevMessagesSnapshot });
-						dispatch({ type: "SET_COMPLETING", payload: "NOT_COMPLETED" });
-						return;
-					}
-					// Stop pressed before the stream started: keep the saved user message, no reply.
-					if (stopRequestedRef.current) {
-						dispatch({ type: "SET_COMPLETING", payload: "NOT_COMPLETED" });
-						return;
-					}
-					dispatch({ type: "ADD_MESSAGE", payload: { content: "", conversation_id, role: "assistant" } });
-					completingTargetRef.current = conversation_id;
-					sendUserPromptAction(promptToSend);
-				}
-			} catch (error) {
-				console.error(error);
-				dispatch({ type: "UPDATE_MESSAGES", payload: prevMessagesSnapshot });
-				dispatch({ type: "SET_COMPLETING", payload: "NOT_COMPLETED" });
-				completingTargetRef.current = null;
-				if (error instanceof Error && error.message.includes("NEXT_REDIRECT")) {
-					// Next.js redirect throws - navigation may proceed; keep state consistent
-				} else if (error instanceof Error) {
-					toast.error(error.message);
-				}
-			} finally {
-				inFlightRef.current = false;
-				stopRequestedRef.current = false;
-			}
-		},
-		[
-			addConversationAction,
-			addMessageAction,
-			dispatch,
-			pathname,
-			sendUserPromptAction,
-			state.userPersonalityID,
-			state.userPrompt,
-			state.messages
-		]
-	);
-
-	const stopPromptProcess = useCallback(() => {
-		const targetId = completingTargetRef.current;
-		// If send is still in-flight (before stream started), request cancellation
-		if (inFlightRef.current) {
-			stopRequestedRef.current = true;
-			return;
-		}
-		// Stream is active - abort and persist/drop accordingly
-		stop();
-		const lastMessage = state.messages[state.messages.length - 1];
-		if (lastMessage && (!targetId || lastMessage.conversation_id === targetId)) {
-			if (lastMessage.content) {
-				addMessageAction(lastMessage.conversation_id, lastMessage.role, lastMessage.content);
-			} else {
-				dispatch({ type: "UPDATE_MESSAGES", payload: state.messages.slice(0, state.messages.length - 1) });
-			}
-		}
-		completingTargetRef.current = null;
-		dispatch({ type: "SET_COMPLETING", payload: "NOT_COMPLETED" });
-	}, [addMessageAction, dispatch, state.messages, stop]);
-
-	const updateUserAPIkeyAction = useCallback(
-		(apiKey: string) => {
-			setIsPending(true);
-			updateUser({ apiKey }).then(({ error }) => {
-				setIsPending(false);
-				if (error) {
-					toast.error(error);
-				} else {
-					toast.success("User API key updated successfully");
-					dispatch({ type: "UPDATE_USER_API_KEY", payload: apiKey });
-				}
-			});
-		},
-		[dispatch, setIsPending]
-	);
+	const { complete, stop, completion } = useCompletion(completionOptions);
 
 	useEffect(() => {
 		if (!isPending) {
@@ -381,80 +116,345 @@ export const DashboardContextProvider = ({
 	}, [isPending, setPendingMessage]);
 
 	useEffect(() => {
-		if (completion && state.isCompleting === "COMPLETING") {
-			const targetId = completingTargetRef.current;
-			if (targetId) {
-				const lastMessage = state.messages[state.messages.length - 1];
-				if (lastMessage && lastMessage.conversation_id === targetId) {
-					dispatch({ type: "UPDATE_LAST_MESSAGE", payload: completion });
+		if (isCompleting !== "COMPLETING" || !completion) return;
+		const conversationId = activeStreamConversationId.current;
+		if (!conversationId) return;
+		const lastMessage = messages.at(-1);
+		if (
+			!lastMessage ||
+			lastMessage.role !== "assistant" ||
+			lastMessage.conversation_id !== conversationId ||
+			lastMessage.content === completion
+		) {
+			return;
+		}
+		updateLastMessage(completion, conversationId);
+	}, [completion, isCompleting, messages, updateLastMessage]);
+
+	useEffect(() => {
+		const conversationId = conversationIdFromPathname(pathname);
+		if (!conversationId || isCompleting !== "NOT_COMPLETED") return;
+
+		let active = true;
+		(async () => {
+			try {
+				const { data, error } = await getMessages(conversationId);
+				if (!active || error || !data) return;
+				mergeMessages(data, conversationId);
+			} catch {
+				// Keep the messages already shown when reconciliation fails.
+			}
+		})();
+
+		return () => {
+			active = false;
+		};
+	}, [pathname, isCompleting, getMessages, mergeMessages]);
+
+	const addConversationAction = useCallback(
+		async (personality_id: string, title?: string) => {
+			setIsPending(true);
+			try {
+				const { data, error } = await createConversation(personality_id, title);
+				if (error) {
+					toast.error(error.message);
+					return { data: null };
 				}
-			} else {
-				dispatch({ type: "UPDATE_LAST_MESSAGE", payload: completion });
+				if (!data) return { data: null };
+				addConversation(data);
+				return { data };
+			} catch (error) {
+				toast.error(errorMessage(error));
+				return { data: null };
+			} finally {
+				setIsPending(false);
 			}
-		}
-		if (state.isCompleting === "COMPLETED") {
-			const targetId = completingTargetRef.current;
-			const lastMessage = state.messages[state.messages.length - 1];
-			if (lastMessage && (!targetId || lastMessage.conversation_id === targetId) && completion) {
-				// eslint-disable-next-line react-hooks/set-state-in-effect
-				addMessageAction(lastMessage.conversation_id, lastMessage.role, completion);
+		},
+		[setIsPending, addConversation]
+	);
+
+	const updateUserPlanAction = useCallback(
+		async (id: Subscription["id"]) => {
+			setIsPending(true);
+			try {
+				const { error } = await updateUser({ subscriptionID: id });
+				if (error) {
+					toast.error(error);
+					return;
+				}
+				const subscription = store.getState().subscriptions.find((s) => s.id === id);
+				if (subscription) updateUserPlan(subscription);
+			} catch (error) {
+				toast.error(errorMessage(error));
+			} finally {
+				setIsPending(false);
 			}
-			completingTargetRef.current = null;
-			dispatch({ type: "SET_COMPLETING", payload: "NOT_COMPLETED" });
-		}
-	}, [completion, state.isCompleting, state.messages, addMessageAction]);
+		},
+		[store, setIsPending, updateUserPlan]
+	);
 
-	function onFinish() {
-		const targetId = completingTargetRef.current;
-		const lastMessage = state.messages[state.messages.length - 1];
-		if (!targetId || (lastMessage && lastMessage.conversation_id === targetId)) {
-			dispatch({ type: "SET_COMPLETING", payload: "COMPLETED" });
-		} else {
-			completingTargetRef.current = null;
-		}
-	}
+	const removeConversationAction = useCallback(
+		async (id: Conversation["id"]) => {
+			const previous = store.getState().conversations.find((c) => c.id === id);
+			removeConversation(id);
+			setIsPending(true);
+			try {
+				const { error } = await deleteConversation(id);
+				if (error) {
+					toast.error(error.message);
+					if (previous) addConversation(previous);
+				}
+			} catch (error) {
+				toast.error(errorMessage(error));
+				if (previous) addConversation(previous);
+			} finally {
+				setIsPending(false);
+			}
+		},
+		[store, setIsPending, removeConversation, addConversation]
+	);
 
-	function onError(error: Error) {
-		completingTargetRef.current = null;
-		dispatch({ type: "SET_COMPLETING", payload: "NOT_COMPLETED" });
-		toast.error(error.message);
-	}
+	const updateUserAvatarAction = useCallback(
+		async (file: File) => {
+			setIsPending(true);
+			try {
+				const { data, error } = await uploadUserAvatar(file);
+				if (error) {
+					toast.error(error);
+					return;
+				}
+				if (data) {
+					toast.success("User avatar updated successfully");
+					updateUserAvatar(data);
+				}
+			} catch (error) {
+				toast.error(errorMessage(error));
+			} finally {
+				setIsPending(false);
+			}
+		},
+		[setIsPending, updateUserAvatar]
+	);
+
+	const updateUserInfoAction = useCallback(
+		async (userInfo: UserInfo) => {
+			setIsPending(true);
+			try {
+				const { error } = await updateUser(userInfo);
+				if (error) {
+					toast.error(error);
+					return;
+				}
+				toast.success("User information updated successfully");
+				setUserInfo({ confirm: "", email: "", name: "", password: "" });
+			} catch (error) {
+				toast.error(errorMessage(error));
+			} finally {
+				setIsPending(false);
+			}
+		},
+		[setIsPending, setUserInfo]
+	);
+
+	const updateUserNotificationAction = useCallback(
+		(notification: boolean) => {
+			const persistNotification = async (next: boolean) => {
+				const previous = store.getState().notification;
+
+				setNotificationStatus(next);
+				setIsPending(true);
+				try {
+					const { error } = await updateUser({ notification: next });
+					if (error) {
+						toast.error(error);
+						setNotificationStatus(previous);
+					}
+				} catch (error) {
+					toast.error(errorMessage(error));
+					setNotificationStatus(previous);
+				} finally {
+					setIsPending(false);
+				}
+			};
+
+			if (typeof Notification === "undefined") {
+				void persistNotification(notification);
+				return;
+			}
+
+			switch (Notification.permission) {
+				case "denied":
+					toast.error("Notification permission denied");
+					if (notification) void persistNotification(false);
+					break;
+				case "granted":
+					void persistNotification(notification);
+					break;
+				case "default":
+					void Notification.requestPermission().then((permission) => {
+						void persistNotification(permission === "granted");
+					});
+					break;
+				default:
+					break;
+			}
+		},
+		[store, setIsPending, setNotificationStatus]
+	);
+
+	const startCompletionAction = useCallback(
+		(prompt: string, conversationId?: string) => {
+			activeStreamConversationId.current = conversationId ?? null;
+			setCompleting("COMPLETING");
+			complete(prompt, {
+				body: {
+					personality_id: userPersonalityID,
+					api_key: userAPIKey,
+					conversation_id: conversationId
+				}
+			});
+		},
+		[complete, userPersonalityID, userAPIKey, setCompleting]
+	);
+
+	const sendPromptProcess = useCallback(
+		async (prompt?: string) => {
+			const promptToSend = (prompt ?? userPrompt).trim();
+
+			if (
+				!promptToSend ||
+				sendingRef.current ||
+				store.getState().isCompleting === "COMPLETING"
+			) {
+				return;
+			}
+
+			sendingRef.current = true;
+			let pendingUserId: string | null = null;
+			let pendingAssistantId: string | null = null;
+
+			try {
+				let conversationId: string;
+
+				if (pathname === "/chat") {
+					const { data } = await addConversationAction(
+						userPersonalityID,
+						promptToSend.split(" ").slice(0, 8).join(" ")
+					);
+
+					if (!data) return;
+
+					conversationId = data.id;
+					router.replace(`/chat/${conversationId}`);
+				} else {
+					const id = conversationIdFromPathname(pathname);
+					if (!id) return;
+					conversationId = id;
+				}
+
+				setUserPrompt("");
+
+				pendingUserId = addMessage({
+					content: promptToSend,
+					conversation_id: conversationId,
+					role: "user"
+				});
+
+				const { error, data: sentMessage } = await createMessage(conversationId, "user", promptToSend);
+
+				if (error) {
+					removeMessage(pendingUserId);
+					pendingUserId = null;
+					setUserPrompt(promptToSend);
+					toast.error(errorMessage(error));
+					return;
+				}
+
+				if (sentMessage) {
+					resolveMessage(pendingUserId, sentMessage);
+					pendingUserId = null;
+				}
+
+				pendingAssistantId = addMessage({
+					content: "",
+					conversation_id: conversationId,
+					role: "assistant"
+				});
+
+				startCompletionAction(promptToSend, conversationId);
+			} catch (error) {
+				activeStreamConversationId.current = null;
+				if (pendingAssistantId) removeMessage(pendingAssistantId);
+				if (pendingUserId) removeMessage(pendingUserId);
+				setUserPrompt(promptToSend);
+				setCompleting("NOT_COMPLETED");
+				toast.error(errorMessage(error));
+			} finally {
+				sendingRef.current = false;
+			}
+		},
+		[
+			userPrompt,
+			pathname,
+			userPersonalityID,
+			store,
+			addConversationAction,
+			router,
+			setUserPrompt,
+			addMessage,
+			createMessage,
+			removeMessage,
+			resolveMessage,
+			startCompletionAction,
+			setCompleting
+		]
+	);
+
+	const stopPromptProcess = useCallback(() => {
+		activeStreamConversationId.current = null;
+		stop();
+		setCompleting("NOT_COMPLETED");
+	}, [stop, setCompleting]);
+
+	const updateUserAPIkeyAction = useCallback(
+		async (apiKey: string) => {
+			setIsPending(true);
+			try {
+				const { error } = await updateUser({ apiKey });
+				if (error) {
+					toast.error(error);
+					return;
+				}
+				toast.success("User API key updated successfully");
+				updateUserApiKey(apiKey);
+			} catch (error) {
+				toast.error(errorMessage(error));
+			} finally {
+				setIsPending(false);
+			}
+		},
+		[setIsPending, updateUserApiKey]
+	);
 
 	const value = useMemo(
 		() => ({
-			dispatch,
-			state,
-			isPending,
-			setPendingMessage,
-			completion,
+			store,
 			updateUserAvatarAction,
-			addMessageAction,
-			updateMessagesAction,
-			addConversationAction,
 			removeConversationAction,
 			updateUserPlanAction,
 			updateUserInfoAction,
 			updateUserNotificationAction,
-			sendUserPromptAction,
 			sendPromptProcess,
 			stopPromptProcess,
 			updateUserAPIkeyAction
 		}),
 		[
-			dispatch,
-			state,
-			isPending,
-			setPendingMessage,
-			completion,
+			store,
 			updateUserAvatarAction,
-			addMessageAction,
-			updateMessagesAction,
-			addConversationAction,
 			removeConversationAction,
 			updateUserPlanAction,
 			updateUserInfoAction,
 			updateUserNotificationAction,
-			sendUserPromptAction,
 			sendPromptProcess,
 			stopPromptProcess,
 			updateUserAPIkeyAction
@@ -464,4 +464,15 @@ export const DashboardContextProvider = ({
 	return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;
 };
 
-export const useDashboardContext = () => useContext(DashboardContext) as Context;
+export const useDashboardActions = () => {
+	const context = useContext(DashboardContext);
+	if (!context) throw new Error("useDashboardActions must be used within DashboardContextProvider");
+	const { store, ...actions } = context;
+	return actions;
+};
+
+export const useAppStore = <T,>(selector: (state: AppStore) => T) => {
+	const context = useContext(DashboardContext);
+	if (!context) throw new Error("useAppStore must be used within DashboardContextProvider");
+	return useStore(context.store, selector);
+};

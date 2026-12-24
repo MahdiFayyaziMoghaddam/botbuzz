@@ -3,12 +3,17 @@ import Button from "@/components/button/Button";
 import Reload from "@/components/icons/reload";
 import Switch from "@/components/input/Switch";
 import Textbox from "@/components/input/Textbox";
-import { useDashboardContext } from "@/contexts/DashboardContext";
+import { useDashboardActions } from "@/contexts/DashboardContext";
+import { useAppStore } from "@/contexts/DashboardContext";
 import { useEffect, useRef, useState } from "react";
 
 export default function Settings() {
-	const { state, isPending, updateUserNotificationAction, updateUserAPIkeyAction } = useDashboardContext();
-	const [apiKey, setApiKey] = useState(state.userAPIKey || "");
+	const { updateUserNotificationAction, updateUserAPIkeyAction } = useDashboardActions();
+	const userAPIKey = useAppStore((s) => s.userAPIKey);
+	const notification = useAppStore((s) => s.notification);
+	const isPending = useAppStore((s) => s.pendingData.state);
+	const [apiKey, setApiKey] = useState<string | null>(null);
+	const value = apiKey ?? userAPIKey;
 	const buttonRef = useRef<HTMLButtonElement>(null);
 
 	useEffect(() => {
@@ -26,7 +31,7 @@ export default function Settings() {
 						type="password"
 						className="grow select-all"
 						placeholder="Example: AQ.zaSyPLACEHOLDER_REAL_API_KEY_FROM_GOOGLE"
-						value={apiKey}
+						value={value}
 						onChange={(e) => setApiKey(e.target.value)}
 						disabled={isPending}
 					/>
@@ -36,7 +41,7 @@ export default function Settings() {
 						title="Sync"
 						className="*:size-26 max-lg:*:size-24 max-md:*:size-22 max-sm:*:size-20 max-xs:*:size-18 p-14! max-lg:p-11! max-md:p-8! max-sm:p-6! max-xs:p-5!"
 						onClick={(e) => {
-							updateUserAPIkeyAction(apiKey);
+							updateUserAPIkeyAction(value);
 							e.currentTarget.classList.add("*:animate-spin");
 						}}
 						disabled={isPending}
@@ -48,7 +53,7 @@ export default function Settings() {
 			<div className="flex justify-between items-center">
 				<h5>Notifications</h5>
 				<Switch
-					checked={state.notification}
+					checked={notification}
 					disabled={isPending}
 					onChange={(e) => {
 						updateUserNotificationAction(e.target.checked);

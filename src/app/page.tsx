@@ -109,7 +109,7 @@ export default async function Landing() {
 							Real Time Web References
 						</p>
 						<p className="text-typo-medium-gray mt-[1.6rem] max-md:mt-[1.2rem] text-[1.2rem] max-lg:text-[1.1rem] max-md:text-[1rem] max-sm:text-[1rem] max-xs:text-[1rem] max-w-[27rem] mx-auto text-center">
-							Access up-to-date information on any topic during your conversations with Ai-Con.
+							Access up-to-date information on any topic during your conversations with BotBuzz.
 						</p>
 					</article>
 					<article className="py-[5.1rem] max-lg:py-[4rem] max-md:py-[3rem] px-[1.6rem] max-md:px-[1.2rem] border-1 border-glass-stroke rounded-[1.2rem] max-lg:rounded-[1rem] max-md:rounded-[0.8rem] bg-linear-0 from-white/0 to-white/5 shadow-[0_-4px_4px_0] shadow-light-pink/14">
@@ -127,7 +127,7 @@ export default async function Landing() {
 							Multiple Personalities
 						</p>
 						<p className="text-typo-medium-gray mt-[1.6rem] max-md:mt-[1.2rem] text-[1.2rem] max-lg:text-[1.1rem] max-md:text-[1rem] max-sm:text-[1rem] max-xs:text-[1rem] max-w-[27rem] mx-auto text-center">
-							Ai-Con offers a variety of personalities for your AI companion, such as Explorer, Sage and more.
+							BotBuzz offers a variety of personalities for your AI companion, such as Explorer, Sage and more.
 						</p>
 					</article>
 					<article className="py-[5.1rem] max-lg:py-[4rem] max-md:py-[3rem] px-[1.6rem] max-md:px-[1.2rem] border-1 border-glass-stroke rounded-[1.2rem] max-lg:rounded-[1rem] max-md:rounded-[0.8rem] bg-linear-0 from-white/0 to-white/5 shadow-[0_-4px_4px_0] shadow-light-pink/14">
@@ -136,7 +136,7 @@ export default async function Landing() {
 							Dynamic Suggestions
 						</p>
 						<p className="text-typo-medium-gray mt-[1.6rem] max-md:mt-[1.2rem] text-[1.2rem] max-lg:text-[1.1rem] max-md:text-[1rem] max-sm:text-[1rem] max-xs:text-[1rem] max-w-[27rem] mx-auto text-center">
-							Ai-Con provides dynamic topic suggestions based on your interests and previous conversations.
+							BotBuzz provides dynamic topic suggestions based on your interests and previous conversations.
 						</p>
 					</article>
 					<article className="py-[5.1rem] max-lg:py-[4rem] max-md:py-[3rem] px-[1.6rem] max-md:px-[1.2rem] border-1 border-glass-stroke rounded-[1.2rem] max-lg:rounded-[1rem] max-md:rounded-[0.8rem] bg-linear-0 from-white/0 to-white/5 shadow-[0_-4px_4px_0] shadow-light-pink/14">
@@ -272,12 +272,14 @@ export default async function Landing() {
 								</li>
 							</ul>
 						</div>
-						<Button
-							variant="solid"
-							className="mt-[3.2rem] max-lg:mt-[2.4rem] max-md:mt-[1.2rem] text-[1.2rem]! max-lg:text-[1rem]!"
-						>
-							Upgrade to Plus
-						</Button>
+						<Link href={"/signin"}>
+							<Button
+								variant="solid"
+								className="mt-[3.2rem] max-lg:mt-[2.4rem] max-md:mt-[1.2rem] text-[1.2rem]! max-lg:text-[1rem]!"
+							>
+								Upgrade to Plus
+							</Button>
+						</Link>
 					</article>
 					<article
 						aria-label="Team Plan"
@@ -327,12 +329,14 @@ export default async function Landing() {
 							</ul>
 						</div>
 
-						<Button
-							variant="solid"
-							className="mt-[3.2rem] max-lg:mt-[2.4rem] max-md:mt-[1.2rem] text-[1.2rem]! max-lg:text-[1rem]!"
-						>
-							Upgrade to Team
-						</Button>
+						<Link href={"/signin"}>
+							<Button
+								variant="solid"
+								className="mt-[3.2rem] max-lg:mt-[2.4rem] max-md:mt-[1.2rem] text-[1.2rem]! max-lg:text-[1rem]!"
+							>
+								Upgrade to Team
+							</Button>
+						</Link>
 					</article>
 				</div>
 			</section>
@@ -484,7 +488,7 @@ export default async function Landing() {
 									alt="BotBuzz AI avatar"
 									className="relative size-20 rounded-[0.5rem] overflow-hidden shrink-0"
 								/>
-								Bot Buzz Response
+								BotBuzz Response
 								<span className="ml-[0.5rem] text-typo-light-gray text-[0.5rem]">01 July ▪ 05:12 PM</span>
 							</div>
 							<div className="mt-10 rounded-bl-[0.5rem] rounded-tl-[0.5rem] bg-btn-dark h-[2.3rem] w-[43.56rem]"></div>
@@ -517,28 +521,28 @@ export default async function Landing() {
 				<div className="flex flex-col mt-[5.6rem] max-lg:mt-[4rem] max-md:mt-[3rem] max-sm:mt-[2rem] max-xs:mt-[1.5rem]">
 					<Accordion
 						count={"01"}
-						question="Is my data safe with Ai-Con?"
-						answer="Lorem ipsum dolor sit amet consectetur adipisicing elit. Amet itaque vel autem excepturi asperiores error minus. Commodi fuga, repudiandae officiis eveniet quidem possimus maxime sunt. Qui, pariatur! Culpa, fuga voluptatibus!"
+						question="Is my data safe with BotBuzz?"
+						answer="Yes. Your account and chat history are stored in your own Supabase project and are only accessible to your signed-in account."
 					/>
 					<Accordion
 						count={"02"}
 						question="What is Botbuzz and how does it work?"
-						answer="Lorem ipsum dolor sit amet consectetur adipisicing elit. Amet itaque vel autem excepturi asperiores error minus. Commodi fuga, repudiandae officiis eveniet quidem possimus maxime sunt. Qui, pariatur! Culpa, fuga voluptatibus!"
+						answer="BotBuzz is an AI chat app that connects you with Gemini-powered personalities. Pick a character, start a conversation, and your chat history is saved so you can pick up where you left off."
 					/>
 					<Accordion
 						count={"03"}
 						question="Can I customize the personality of my AI companion?"
-						answer="Lorem ipsum dolor sit amet consectetur adipisicing elit. Amet itaque vel autem excepturi asperiores error minus. Commodi fuga, repudiandae officiis eveniet quidem possimus maxime sunt. Qui, pariatur! Culpa, fuga voluptatibus!"
+						answer="Each conversation uses a personality preset such as Sage or Explorer, and you can switch personalities at any time from the Personalities page."
 					/>
 					<Accordion
 						count={"04"}
 						question="How does the real-time web reference feature work?"
-						answer="Lorem ipsum dolor sit amet consectetur adipisicing elit. Amet itaque vel autem excepturi asperiores error minus. Commodi fuga, repudiandae officiis eveniet quidem possimus maxime sunt. Qui, pariatur! Culpa, fuga voluptatibus!"
+						answer="BotBuzz currently answers from the AI model's built-in knowledge. Web-reference features are part of the planned Plus and Team plans."
 					/>
 					<Accordion
 						count={"05"}
 						question="What are the benefits of the premium plans compared to the free plan?"
-						answer="Lorem ipsum dolor sit amet consectetur adipisicing elit. Amet itaque vel autem excepturi asperiores error minus. Commodi fuga, repudiandae officiis eveniet quidem possimus maxime sunt. Qui, pariatur! Culpa, fuga voluptatibus!"
+						answer="Plus and Team plans are designed to unlock more personalities, higher usage limits, and team collaboration features. Plan details are listed in the pricing section above."
 					/>
 				</div>
 			</section>
@@ -553,15 +557,17 @@ export default async function Landing() {
 					Join Our Community
 				</h2>
 				<p className="text-center text-typo-medium-gray max-lg:text-[1.4rem] max-md:text-[1.2rem] max-sm:text-[1.1rem]">
-					At Bot Buzz, we value connection and shared experiences. Join our vibrant community to enhance your daily
-					interactions with AI, share stories, exchange tips, and discover new ways to maximize your Ai-Con experience.
+					At BotBuzz, we value connection and shared experiences. Join our vibrant community to enhance your daily
+					interactions with AI, share stories, exchange tips, and discover new ways to maximize your BotBuzz experience.
 				</p>
-				<Button
-					variant="outline"
-					className="max-lg:text-[1.2rem] max-md:text-[1rem] max-sm:text-[1rem] max-xs:text-[1rem]"
-				>
-					Join Community
-				</Button>
+				<Link href={"https://t.me/mhdifyyzi"} target="_blank">
+					<Button
+						variant="outline"
+						className="max-lg:text-[1.2rem] max-md:text-[1rem] max-sm:text-[1rem] max-xs:text-[1rem]"
+					>
+						Join Community
+					</Button>
+				</Link>
 			</section>
 			<footer className="flex flex-col gap-[4.8rem] max-lg:gap-[3.6rem] max-md:gap-[2.4rem] py-[3.2rem] max-lg:py-[2.4rem] max-md:py-[1.6rem] px-[6.4rem] max-xl:px-[4.8rem] max-lg:px-[3.2rem] max-md:px-[1.6rem] mt-120 max-xl:mt-90 max-lg:mt-60 max-md:mt-35 max-sm:mt-25">
 				<nav
@@ -623,7 +629,7 @@ export default async function Landing() {
 						</h6>
 						<div className="flex flex-col gap-[0.86rem] max-lg:gap-[0.7rem] max-md:gap-[0.6rem] max-sm:gap-[0.5rem] mt-[1.6rem] max-lg:mt-[1.4rem] max-md:mt-[1.2rem] max-sm:mt-[0.7rem] max-xs:mt-[0.5rem] text-typo-medium-gray *:link-underline *:text-[1.4rem] max-xl:*:text-[1.2rem] max-md:*:text-[1.1rem] max-sm:*:text-[1.1rem]">
 							<Link href="#personalize">AI Personalities</Link>
-							<Link href="#">Bot Buzz AI</Link>
+							<Link href="/">BotBuzz AI</Link>
 						</div>
 					</div>
 

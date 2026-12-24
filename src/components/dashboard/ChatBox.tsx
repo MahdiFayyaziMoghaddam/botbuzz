@@ -1,22 +1,24 @@
+"use client";
 import Copy from "@/components/icons/copy";
 import LikeOutline from "@/components/icons/like-outline";
 import DislikeOutline from "@/components/icons/dislike-outline";
 import Refresh from "@/components/icons/refresh";
 import Image from "../image/Image";
 import { toast } from "react-toastify";
-import { ClientMessage } from "@/types/database";
+import { Message } from "@/types/database";
 import { staticImages } from "../image/static-images";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
+import { useMemo } from "react";
 import "./markdown.css";
 
-interface ChatBox extends Pick<ClientMessage, "content" | "role"> {
+interface ChatBox extends Pick<Message, "content" | "role"> {
 	imgSrc: string;
 	date?: string;
 	title?: string;
 }
 
-function formatTimestamp(timestamp: string): string {
+function timestampFormatter(timestamp: string): string {
 	const date = new Date(timestamp);
 	const day = String(date.getDate()).padStart(2, "0");
 	const month = date.toLocaleString("en-US", { month: "long" });
@@ -27,6 +29,7 @@ function formatTimestamp(timestamp: string): string {
 
 export default function ChatBox({ role = "user", date, imgSrc, content, title }: ChatBox) {
 	const direction = /[\u0590-\u083F\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(content) ? "rtl" : "ltr";
+	const html = useMemo(() => DOMPurify.sanitize(marked.parse(content).toString()), [content]);
 	return (
 		<>
 			{role === "assistant" ? (
@@ -41,14 +44,14 @@ export default function ChatBox({ role = "user", date, imgSrc, content, title }:
 							{title}
 						</span>
 						<span className="text-[0.9rem] max-lg:text-[0.8rem] max-md:text-[0.8rem] max-sm:text-[0.8rem] max-xs:text-[0.8rem] text-typo-light-gray select-none">
-							{formatTimestamp(date!)}
+							{timestampFormatter(date!)}
 						</span>
 					</div>
 					<div className="bg-glass-white text-[1.4rem] max-lg:text-[1.2rem] max-md:text-[1.1rem] max-sm:text-[1.1rem] border border-glass-stroke rounded-[1.2rem] max-lg:rounded-[1.1rem] max-md:rounded-[1rem] max-sm:rounded-[0.9rem] max-xs:rounded-[0.8rem] p-16 max-lg:p-14 max-md:p-12 max-sm:p-10 max-xs:p-8">
 						<div
 							className="markdown-body *:mb-12! max-xl:*:mb-11! max-lg:*:mb-10! max-md:*:mb-9! max-sm:*:mb-8! max-xs:*:mb-7!"
 							dir={direction}
-							dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(content).toString()) }}
+							dangerouslySetInnerHTML={{ __html: html }}
 						></div>
 						<div className="flex items-center gap-12 max-lg:gap-11 max-md:gap-10 max-sm:gap-9 max-xs:gap-8 mt-16 max-lg:mt-14 max-md:mt-12 max-sm:mt-10 max-xs:mt-8">
 							<button className="*:size-12 max-lg:*:size-11 max-md:*:size-10 max-sm:*:size-9 max-xs:*:size-9 text-typo-medium-gray hover:text-icon-purple duration-300 cursor-pointer outline-none">
@@ -83,7 +86,7 @@ export default function ChatBox({ role = "user", date, imgSrc, content, title }:
 				<div className="flex flex-col items-end ml-auto">
 					<div className="flex items-center gap-8 max-sm:gap-6 max-xs:gap-5 mb-16 max-lg:mb-14 max-md:mb-12 max-sm:mb-10 max-xs:mb-8">
 						<span className="text-[0.9rem] max-lg:text-[0.8rem] max-md:text-[0.8rem] max-sm:text-[0.8rem] max-xs:text-[0.8rem] text-typo-light-gray select-none">
-							{formatTimestamp(date!)}
+							{timestampFormatter(date!)}
 						</span>
 						<Image
 							src={imgSrc}

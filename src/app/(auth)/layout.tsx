@@ -10,7 +10,7 @@ export const generateMetadata = async () => {
 
 export default async function AuthLayout({ children }: { children: ReactNode }) {
 	const { user, error } = await getUser();
-	if (user && !error) {
+	if (user?.id && !error) {
 		return redirect("/chat", "replace");
 	}
 	return (
