@@ -7,10 +7,12 @@ import Image from "../image/Image";
 import { toast } from "react-toastify";
 import { Message } from "@/types/database";
 import { staticImages } from "../image/static-images";
+import Loader from "@/components/loader/Loader";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { useMemo } from "react";
 import "./markdown.css";
+import { useAppStore } from "@/contexts/DashboardContext";
 
 interface ChatBox extends Pick<Message, "content" | "role"> {
 	imgSrc: string;
@@ -30,6 +32,7 @@ function timestampFormatter(timestamp: string): string {
 export default function ChatBox({ role = "user", date, imgSrc, content, title }: ChatBox) {
 	const direction = /[\u0590-\u083F\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(content) ? "rtl" : "ltr";
 	const html = useMemo(() => DOMPurify.sanitize(marked.parse(content).toString()), [content]);
+	const isCompleting = useAppStore((s) => s.isCompleting);
 	return (
 		<>
 			{role === "assistant" ? (
@@ -48,38 +51,47 @@ export default function ChatBox({ role = "user", date, imgSrc, content, title }:
 						</span>
 					</div>
 					<div className="bg-glass-white text-[1.4rem] max-lg:text-[1.2rem] max-md:text-[1.1rem] max-sm:text-[1.1rem] border border-glass-stroke rounded-[1.2rem] max-lg:rounded-[1.1rem] max-md:rounded-[1rem] max-sm:rounded-[0.9rem] max-xs:rounded-[0.8rem] p-16 max-lg:p-14 max-md:p-12 max-sm:p-10 max-xs:p-8">
-						<div
-							className="markdown-body *:mb-12! max-xl:*:mb-11! max-lg:*:mb-10! max-md:*:mb-9! max-sm:*:mb-8! max-xs:*:mb-7!"
-							dir={direction}
-							dangerouslySetInnerHTML={{ __html: html }}
-						></div>
-						<div className="flex items-center gap-12 max-lg:gap-11 max-md:gap-10 max-sm:gap-9 max-xs:gap-8 mt-16 max-lg:mt-14 max-md:mt-12 max-sm:mt-10 max-xs:mt-8">
-							<button className="*:size-12 max-lg:*:size-11 max-md:*:size-10 max-sm:*:size-9 max-xs:*:size-9 text-typo-medium-gray hover:text-icon-purple duration-300 cursor-pointer outline-none">
-								<LikeOutline />
-							</button>
-							<hr className="h-9 max-lg:h-8 max-md:h-7 max-sm:h-6 max-xs:h-6 border-glass-stroke" />
-							<button className="*:size-12 max-lg:*:size-11 max-md:*:size-10 max-sm:*:size-9 max-xs:*:size-9 text-typo-medium-gray hover:text-error duration-300 cursor-pointer outline-none">
-								<DislikeOutline />
-							</button>
-							<hr className="h-9 max-lg:h-8 max-md:h-7 max-sm:h-6 max-xs:h-6 border-glass-stroke" />
-							<button
-								className="*:size-12 max-lg:*:size-11 max-md:*:size-10 max-sm:*:size-9 max-xs:*:size-9 text-typo-medium-gray hover:text-typo-light-white duration-300 cursor-pointer outline-none"
-								onClick={async () => {
-									try {
-										if (window.navigator) await navigator.clipboard.writeText(content);
-										toast.success("Copied to clipboard");
-									} catch {
-										toast.error("Failed to copy!");
-									}
-								}}
-							>
-								<Copy />
-							</button>
-							<hr className="h-9 max-lg:h-8 max-md:h-7 max-sm:h-6 max-xs:h-6 border-glass-stroke" />
-							<button className="*:size-12 max-lg:*:size-11 max-md:*:size-10 max-sm:*:size-9 max-xs:*:size-9 text-typo-medium-gray hover:text-typo-light-white duration-300 cursor-pointer outline-none">
-								<Refresh />
-							</button>
-						</div>
+						{!content && isCompleting === "COMPLETING" ? (
+							<div className="flex items-center gap-8">
+								<Loader className="size-24" />
+								<span className="text-typo-light-gray">Generating response...</span>
+							</div>
+						) : (
+							<>
+								<div
+									className="markdown-body *:mb-12! max-xl:*:mb-11! max-lg:*:mb-10! max-md:*:mb-9! max-sm:*:mb-8! max-xs:*:mb-7!"
+									dir={direction}
+									dangerouslySetInnerHTML={{ __html: html }}
+								></div>
+								<div className="flex items-center gap-12 max-lg:gap-11 max-md:gap-10 max-sm:gap-9 max-xs:gap-8 mt-16 max-lg:mt-14 max-md:mt-12 max-sm:mt-10 max-xs:mt-8">
+									<button className="*:size-12 max-lg:*:size-11 max-md:*:size-10 max-sm:*:size-9 max-xs:*:size-9 text-typo-medium-gray hover:text-icon-purple duration-300 cursor-pointer outline-none">
+										<LikeOutline />
+									</button>
+									<hr className="h-9 max-lg:h-8 max-md:h-7 max-sm:h-6 max-xs:h-6 border-glass-stroke" />
+									<button className="*:size-12 max-lg:*:size-11 max-md:*:size-10 max-sm:*:size-9 max-xs:*:size-9 text-typo-medium-gray hover:text-error duration-300 cursor-pointer outline-none">
+										<DislikeOutline />
+									</button>
+									<hr className="h-9 max-lg:h-8 max-md:h-7 max-sm:h-6 max-xs:h-6 border-glass-stroke" />
+									<button
+										className="*:size-12 max-lg:*:size-11 max-md:*:size-10 max-sm:*:size-9 max-xs:*:size-9 text-typo-medium-gray hover:text-typo-light-white duration-300 cursor-pointer outline-none"
+										onClick={async () => {
+											try {
+												if (window.navigator) await navigator.clipboard.writeText(content);
+												toast.success("Copied to clipboard");
+											} catch {
+												toast.error("Failed to copy!");
+											}
+										}}
+									>
+										<Copy />
+									</button>
+									<hr className="h-9 max-lg:h-8 max-md:h-7 max-sm:h-6 max-xs:h-6 border-glass-stroke" />
+									<button className="*:size-12 max-lg:*:size-11 max-md:*:size-10 max-sm:*:size-9 max-xs:*:size-9 text-typo-medium-gray hover:text-typo-light-white duration-300 cursor-pointer outline-none">
+										<Refresh />
+									</button>
+								</div>
+							</>
+						)}
 					</div>
 				</div>
 			) : (
