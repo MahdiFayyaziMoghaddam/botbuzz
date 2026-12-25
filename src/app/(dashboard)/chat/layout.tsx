@@ -6,23 +6,29 @@ import React, { useEffect } from "react";
 
 export default function ChatLayout({ children }: { children: React.ReactNode }) {
 	const messages = useAppStore((s) => s.messages);
+	const sendCount = useAppStore((s) => s.sendCount);
 	const messagesBoxRef = React.useRef<HTMLDivElement>(null);
 	const stickToBottom = React.useRef(true);
 	const previousPathname = React.useRef<string | null>(null);
+	const previousSendCount = React.useRef(sendCount);
 	const pathname = usePathname();
 
 	useEffect(() => {
 		const box = messagesBoxRef.current;
 		if (!box) return;
 
-		if (previousPathname.current !== pathname) {
+		const sent = sendCount !== previousSendCount.current;
+		previousSendCount.current = sendCount;
+
+		if (previousPathname.current !== pathname || sent) {
 			previousPathname.current = pathname;
 			stickToBottom.current = true;
 		}
 
 		if (!stickToBottom.current) return;
-		box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
-	}, [messages, pathname]);
+		// Jump instantly: a smooth scroll fires onScroll mid-flight and flips stickToBottom off.
+		box.scrollTo({ top: box.scrollHeight });
+	}, [messages, pathname, sendCount]);
 
 	return (
 		<>

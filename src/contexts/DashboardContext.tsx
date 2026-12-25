@@ -70,7 +70,8 @@ export const DashboardContextProvider = ({
 		removeMessage,
 		resolveMessage,
 		mergeMessages,
-		updateLastMessage
+		updateLastMessage,
+		markMessageSent
 	} = useAppStore((s) => s.actions);
 	const pathname = usePathname();
 	const router = useRouter();
@@ -359,6 +360,7 @@ export const DashboardContextProvider = ({
 					conversation_id: conversationId,
 					role: "user"
 				});
+				markMessageSent();
 
 				const { error, data: sentMessage } = await createMessage(conversationId, "user", promptToSend);
 
@@ -406,7 +408,8 @@ export const DashboardContextProvider = ({
 			removeMessage,
 			resolveMessage,
 			startCompletionAction,
-			setCompleting
+			setCompleting,
+			markMessageSent
 		]
 	);
 

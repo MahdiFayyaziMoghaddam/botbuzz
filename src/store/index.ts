@@ -23,6 +23,7 @@ const defaultState: State = {
 	userPlan: null,
 	userAPIKey: "",
 	isCompleting: "NOT_COMPLETED",
+	sendCount: 0,
 	userPrompt: "",
 	userPersonalityID: "",
 	personalities: [],

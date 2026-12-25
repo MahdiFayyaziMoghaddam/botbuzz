@@ -6,6 +6,7 @@ export interface ChatActions {
 	setUserPrompt: (payload: string) => void;
 	setCompleting: (payload: State["isCompleting"]) => void;
 	setUserPersonalityId: (payload: Personality["id"]) => void;
+	markMessageSent: () => void;
 }
 
 export const chatActions = ({ set }: CreateActionsProps): ChatActions => ({
@@ -26,5 +27,10 @@ export const chatActions = ({ set }: CreateActionsProps): ChatActions => ({
 			if (personality) {
 				state.userPersonalityID = payload;
 			}
+		}),
+
+	markMessageSent: () =>
+		set((state) => {
+			state.sendCount += 1;
 		})
 });

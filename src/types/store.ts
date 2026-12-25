@@ -27,4 +27,5 @@ export interface State {
 	isDrawerOpened: boolean;
 	isCollapsed: boolean;
 	isCompleting: CompletingState;
+	sendCount: number;
 }
