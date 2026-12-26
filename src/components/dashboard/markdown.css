@@ -95,6 +95,59 @@
 	color: var(--color-typo-light-white);
 }
 
+/* Tokens are mixed toward white: the glass pre sits on a glass bubble over #25272b,
+   so its effective background is ~#525260 and the raw palette vars fall under 4.5:1. */
+.markdown-body pre code .hljs-keyword,
+.markdown-body pre code .hljs-selector-tag,
+.markdown-body pre code .hljs-literal,
+.markdown-body pre code .hljs-section,
+.markdown-body pre code .hljs-doctag,
+.markdown-body pre code .hljs-tag,
+.markdown-body pre code .hljs-name {
+	color: color-mix(in srgb, var(--color-icon-green) 80%, #ffffff);
+}
+
+.markdown-body pre code .hljs-string,
+.markdown-body pre code .hljs-regexp,
+.markdown-body pre code .hljs-addition,
+.markdown-body pre code .hljs-template-tag,
+.markdown-body pre code .hljs-template-variable {
+	color: color-mix(in srgb, var(--color-icon-peach) 90%, #ffffff);
+}
+
+.markdown-body pre code .hljs-number,
+.markdown-body pre code .hljs-symbol,
+.markdown-body pre code .hljs-bullet,
+.markdown-body pre code .hljs-attr,
+.markdown-body pre code .hljs-attribute,
+.markdown-body pre code .hljs-property {
+	color: var(--color-icon-yellow);
+}
+
+.markdown-body pre code .hljs-comment,
+.markdown-body pre code .hljs-quote {
+	color: color-mix(in srgb, var(--color-typo-light-gray) 80%, #ffffff);
+	font-style: italic;
+}
+
+.markdown-body pre code .hljs-title,
+.markdown-body pre code .hljs-link {
+	color: color-mix(in srgb, var(--color-btn-purple) 60%, #ffffff);
+}
+
+.markdown-body pre code .hljs-built_in,
+.markdown-body pre code .hljs-type {
+	color: var(--color-icon-cyan);
+}
+
+.markdown-body pre code .hljs-variable,
+.markdown-body pre code .hljs-params,
+.markdown-body pre code .hljs-meta,
+.markdown-body pre code .hljs-subst,
+.markdown-body pre code .hljs-deletion {
+	color: color-mix(in srgb, var(--color-typo-medium-gray) 40%, #ffffff);
+}
+
 .markdown-body hr {
 	@apply my-[1.2rem] max-xl:my-[1rem] max-lg:my-[0.9rem] max-md:my-[0.8rem] max-sm:my-[0.6rem] max-xs:my-[0.5rem] border-0 h-1.5;
 	background: var(--color-btn-purple);

@@ -10,6 +10,7 @@ import { staticImages } from "../image/static-images";
 import Loader from "@/components/loader/Loader";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
+import "@/lib/highlight";
 import { useMemo } from "react";
 import "./markdown.css";
 import { useAppStore } from "@/contexts/DashboardContext";
