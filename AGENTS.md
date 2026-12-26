@@ -18,7 +18,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 # Plan: auto code colorizer for chatbox code blocks
 
-Status: design approved by user (2026-12-26). Approach A = highlight.js. Nothing built yet.
+Status: base colorizer landed (commit ecc3882). Copy-button non-goal superseded by the approved increment at the bottom.
 
 ## Goal
 
@@ -38,7 +38,7 @@ Assistant chat messages show syntax-colored code blocks without the user doing a
 ## Non-goals
 
 - No streaming-specific suppression, caching or `isStreaming` prop (see Risks).
-- No copy button on code blocks, no line numbers, no inline-code coloring, no theme switcher, no new markdown library.
+- No copy button on code blocks (SUPERSEDED by the increment below), no line numbers, no inline-code coloring, no theme switcher, no new markdown library.
 - User messages stay plain text; only assistant markdown is rendered through marked.
 
 ## Files to touch
@@ -64,3 +64,52 @@ Assistant chat messages show syntax-colored code blocks without the user doing a
 - `marked.use(...)` at module scope affects every marked consumer in the app. Only `ChatBox.tsx` calls marked today.
 - Common build adds bundle weight to the dashboard client chunk. Accepted.
 - Highlight button/label chrome (language name badge etc.) is out of scope; do not add UI.
+
+---
+
+# Increment: code block header (language label + copy button)
+
+Status: approved by user (2026-12-26), as written. Supersedes the "no copy button on code blocks" non-goal above.
+
+## Goal
+
+Every rendered code block in an assistant message carries an always-visible header row: the language name on the left, a Copy button on the right. Copy puts the block's raw source on the clipboard. Everything else stays as today.
+
+## Agreed / decided (marked as planner calls)
+
+- Header is always visible (no hover-reveal): hover-only buttons are invisible on touch and harder for keyboard users.
+- Label text = the `language` returned by `highlightCode`: the fence tag when it is a known hljs language (lowercased, as typed, e.g. `js`), the guessed language for untagged/unknown fences, and `code` when the highlighter found nothing. Escaped before insertion.
+- Copy source = `code.textContent` with the single trailing `\n` the renderer appends stripped. hljs spans do not alter text and the DOM decodes entities, so this is the exact source without duplicating it into an attribute.
+- Feedback: the clicked button's own text flips `Copy` -> `Copied` for ~1.5s on success. On failure, `toast.error("Failed to copy!")`, mirroring the existing message-copy button. No success toast (feedback is local to the block).
+- Wiring: one React `onClick` on the existing `.markdown-body` div in `ChatBox.tsx`, delegating to `closest("[data-copy-code]")`, then `closest(".code-block")?.querySelector("code")` (null-guard; no-op if absent). Works for `dangerouslySetInnerHTML` content, survives streaming re-renders because the div and handler persist, needs no `useEffect` listener and no inline `onclick` (which DOMPurify strips).
+- Markup stays inside the existing `code` renderer string (no React component per block, no dependency, no DOMPurify config change expected):
+  `<div class="code-block"><div class="code-block-header"><span class="code-block-lang">…</span><button type="button" class="code-block-copy" data-copy-code aria-label="Copy code">Copy</button></div><pre><code class="hljs language-…">…</code></pre></div>`
+  All elements/attrs used are in DOMPurify's default allow-list (verified in installed `dompurify/src/tags.ts`, `attrs.ts`; `ALLOW_DATA_ATTR` / `ALLOW_ARIA_ATTR` default true). Verify in DOM per task 2.
+- CSS: `.markdown-body pre` rules stay; add `.code-block`-scoped rules so the header sits flush on the glass `pre` box. Header takes the top corners + tinted strip; the inner `pre` drops its border, own margin and top radius. `pre` scrollbar rules untouched. Language label: small mono, typo-light-gray, ellipsis. Copy button: transparent, inherits small mono, hover `--color-icon-purple`, visible `:focus-visible` style, ~2rem min height tap target. Header is a sibling of `pre`, so it never scrolls away horizontally.
+
+## Non-goals (increment)
+
+- No line numbers, no icon swap in the button, no success toast, no hover-to-show header, no download/edit/language picker, no copy on inline code, no new dependency, no `document.execCommand` fallback, no React code-block component, no streaming-specific state.
+- No change to `package.json`, DOMPurify config, `_client.tsx`, or user messages.
+
+## Files to touch
+
+- `src/lib/highlight.ts` — `code` renderer wraps output in `.code-block` + header markup; computes label.
+- `src/components/dashboard/ChatBox.tsx` — add delegated `onClick` handler on the `.markdown-body` div (plus `toast` already imported).
+- `src/components/dashboard/markdown.css` — `.code-block`, header, label, copy button rules; `.code-block pre` overrides.
+
+## Tasks
+
+1. **Renderer markup** in `src/lib/highlight.ts`. Acceptance: one-off `npx tsx` check (no committed test) shows for a ```` ```js ```` fence: `class="code-block"`, `<span class="code-block-lang">js</span>`, `<button type="button" class="code-block-copy" data-copy-code aria-label="Copy code">Copy</button>`, and the token spans identical to before; untagged `def f(): return 1` labels the guessed language; a no-guess/gibberish input labels `code`; a fence tag containing `"`/`<` is escaped and cannot break out of the attribute/span.
+2. **Click handler + copy** in `ChatBox.tsx` (and confirm DOMPurify output). Acceptance: in the running app the rendered DOM keeps `div.code-block`, `button[data-copy-code]`, `data-copy-code`, `aria-label`, `class`, `type` after `DOMPurify.sanitize`; clicking Copy on a tagged block pastes back the exact source (no trailing blank line, no token markup); clicking the label or code area does nothing; Enter/Space on the focused button copies; a markdown link still navigates; clipboard rejection shows the error toast; no hydration or console warnings.
+3. **Header styling** in `markdown.css`. Acceptance: header sits flush on top of the glass `pre`, shares bg/border/radius family, rounded top corners align with `pre`'s outer radius; inner `pre` has no double margin (`.markdown-body *:mb-*` hits `.code-block` only); label is small mono, readable, ellipsizes instead of wrapping; Copy button is visible at rest, has hover and `:focus-visible` styles and a ~2rem min tap target; code block horizontal scrollbar still on `pre`; inline `code`, paragraphs, lists, tables and other markdown pixel-identical to before.
+4. **End-to-end check.** Acceptance: `npx tsc --noEmit`, `npm run lint`, `next build` (if env allows) pass; manual streamed reply with a tagged block, an untagged block, an unknown-tag block and a no-language block shows four headers with correct labels; copy works on each after streaming ends and on a reloaded old conversation; at mobile width headers stay readable; no console errors.
+
+## Risks / open questions
+
+- Streaming re-renders the whole block HTML per chunk: a mid-stream Copy copies partial source and the `Copied` label resets on the next chunk. Same class of accepted risk as re-highlighting; no extra state added.
+- Assistant output can contain raw HTML (`marked` passes it through, DOMPurify sanitizes it). A model could emit a fake `button[data-copy-code]` or `div.code-block` outside a real fence; the handler null-guards and no-ops without `.code-block code`, and DOMPurify strips inline `on*` handlers, so it is inert at worst. No secret is exposed beyond text already on screen.
+- Unknown fence tag labels the guessed language rather than the tag the user typed, because `highlightCode` returns only one language. Accepted; changing it means returning both from the helper.
+- `Copied` text swap is not guaranteed to be announced by every screen reader; the button keeps its accessible name "Copy code" via `aria-label`. Acceptable for now.
+- Rapid double-click starts a second 1.5s revert timer; the label may revert early. Negligible.
+- Clipboard API needs a secure context; failure falls back to the error toast only (same as the existing message copy button).

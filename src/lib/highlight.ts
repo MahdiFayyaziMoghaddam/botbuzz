@@ -22,7 +22,8 @@ marked.use({
 	renderer: {
 		code({ text, lang }) {
 			const { html, language } = highlightCode(text, lang);
-			return `<pre><code class="hljs${language ? ` language-${escapeHtml(language)}` : ""}">${html}\n</code></pre>\n`;
+			const label = escapeHtml(language ?? "code");
+			return `<div class="code-block"><div class="code-block-header"><span class="code-block-lang">${label}</span><button type="button" class="code-block-copy" data-copy-code aria-label="Copy code">Copy</button></div><pre><code class="hljs${language ? ` language-${escapeHtml(language)}` : ""}">${html}\n</code></pre></div>\n`;
 		}
 	}
 });

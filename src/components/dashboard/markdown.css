@@ -90,6 +90,67 @@
 	border: 1px solid color-mix(in srgb, var(--color-btn-purple) 50%, transparent);
 }
 
+.markdown-body .code-block {
+	@apply rounded-lg overflow-hidden my-[0.8rem] max-xl:my-[0.7rem] max-lg:my-[0.6rem] max-md:my-[0.5rem] max-sm:my-[0.4rem];
+	background-color: color-mix(in srgb, var(--color-btn-purple) 12%, transparent);
+	border: 1px solid color-mix(in srgb, var(--color-btn-purple) 50%, transparent);
+}
+
+/* Header is a sibling of pre so it stays put while code scrolls sideways. */
+.markdown-body .code-block-header {
+	@apply px-[0.8rem] py-[0.2rem] max-xl:px-[0.7rem] max-lg:px-[0.6rem] max-md:px-[0.5rem] max-sm:px-[0.4rem] gap-[0.8rem];
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	background-color: color-mix(in srgb, var(--color-btn-dark) 25%, transparent);
+	border-bottom: 1px solid color-mix(in srgb, var(--color-btn-purple) 30%, transparent);
+}
+
+/* Light gray mixed toward white like the code tokens: raw --color-typo-light-gray drops under 4.5:1 on this glass pre. */
+.markdown-body .code-block-lang {
+	@apply font-mono text-[1rem] max-lg:text-[0.9rem] max-xs:text-[0.85rem];
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: color-mix(in srgb, var(--color-typo-light-gray) 80%, #ffffff);
+}
+
+.markdown-body .code-block-copy {
+	@apply font-mono text-[1rem] max-lg:text-[0.9rem] max-xs:text-[0.85rem];
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	min-width: 5rem;
+	min-height: 2.4rem;
+	padding: 0 0.6rem;
+	background-color: transparent;
+	border: 0;
+	border-radius: 0.4rem;
+	color: color-mix(in srgb, var(--color-typo-light-gray) 80%, #ffffff);
+	cursor: pointer;
+	transition: color 0.2s;
+}
+
+.markdown-body .code-block-copy:hover {
+	color: color-mix(in srgb, var(--color-icon-purple) 45%, #ffffff);
+}
+
+.markdown-body .code-block-copy:focus-visible {
+	outline: 2px solid color-mix(in srgb, var(--color-icon-purple) 45%, #ffffff);
+	outline-offset: -2px;
+}
+
+/* The wrapper owns bg, border and radius; inner pre just scrolls the code. */
+.markdown-body .code-block pre {
+	@apply rounded-none my-0;
+	border: 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+	background-color: transparent;
+}
+
 .markdown-body pre code {
 	@apply p-0 bg-transparent text-[1.2rem] max-xl:text-[1.1rem] max-lg:text-[1rem] max-md:text-[1rem] max-sm:text-[1rem] max-xs:text-[0.9rem];
 	color: var(--color-typo-light-white);

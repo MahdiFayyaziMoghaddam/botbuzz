@@ -62,6 +62,18 @@ export default function ChatBox({ role = "user", date, imgSrc, content, title }:
 								<div
 									className="markdown-body *:mb-12! max-xl:*:mb-11! max-lg:*:mb-10! max-md:*:mb-9! max-sm:*:mb-8! max-xs:*:mb-7!"
 									dir={direction}
+									onClick={async (e) => {
+										const button = e.target instanceof Element ? e.target.closest<HTMLButtonElement>("[data-copy-code]") : null;
+										const code = button?.closest(".code-block")?.querySelector("code");
+										if (!button || !code) return;
+										try {
+											await navigator.clipboard.writeText((code.textContent ?? "").replace(/\n$/, ""));
+											button.textContent = "Copied";
+											setTimeout(() => (button.textContent = "Copy"), 1500);
+										} catch {
+											toast.error("Failed to copy!");
+										}
+									}}
 									dangerouslySetInnerHTML={{ __html: html }}
 								></div>
 								<div className="flex items-center gap-12 max-lg:gap-11 max-md:gap-10 max-sm:gap-9 max-xs:gap-8 mt-16 max-lg:mt-14 max-md:mt-12 max-sm:mt-10 max-xs:mt-8">
