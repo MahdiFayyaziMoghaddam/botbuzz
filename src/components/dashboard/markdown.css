@@ -120,11 +120,12 @@
 	@apply font-mono text-[1rem] max-lg:text-[0.9rem] max-xs:text-[0.85rem];
 	display: inline-flex;
 	align-items: center;
-	justify-content: center;
+	gap: 0.3rem;
 	flex-shrink: 0;
-	min-width: 5rem;
 	min-height: 2.4rem;
-	padding: 0 0.6rem;
+	padding: 0 0.4rem;
+	/* Cancel the header's right padding so the label aligns with the block edge like the lang label does on the left. */
+	margin-right: -0.4rem;
 	background-color: transparent;
 	border: 0;
 	border-radius: 0.4rem;
@@ -140,6 +141,44 @@
 .markdown-body .code-block-copy:focus-visible {
 	outline: 2px solid color-mix(in srgb, var(--color-icon-purple) 45%, #ffffff);
 	outline-offset: -2px;
+}
+
+/* Button children are svg+span pairs (copy, then check); data-copied swaps which pair shows. */
+.markdown-body .code-block-copy > svg {
+	flex-shrink: 0;
+}
+
+.markdown-body .code-block-copy > svg:nth-of-type(1) {
+	width: 1.2rem;
+	height: 1.2rem;
+}
+
+/* The check path only fills 12x9.4 of the 24 viewBox, so its box is bigger to match the copy glyph's optical size. */
+.markdown-body .code-block-copy > svg:nth-of-type(2) {
+	width: 1.7rem;
+	height: 1.7rem;
+}
+
+.markdown-body .code-block-copy > span {
+	white-space: nowrap;
+}
+
+.markdown-body .code-block-copy > svg:nth-of-type(2),
+.markdown-body .code-block-copy > span:nth-of-type(2) {
+	display: none;
+}
+
+.markdown-body .code-block-copy[data-copied] > svg:nth-of-type(1),
+.markdown-body .code-block-copy[data-copied] > span:nth-of-type(1) {
+	display: none;
+}
+
+.markdown-body .code-block-copy[data-copied] > svg:nth-of-type(2) {
+	display: block;
+}
+
+.markdown-body .code-block-copy[data-copied] > span:nth-of-type(2) {
+	display: inline;
 }
 
 /* The wrapper owns bg, border and radius; inner pre just scrolls the code. */

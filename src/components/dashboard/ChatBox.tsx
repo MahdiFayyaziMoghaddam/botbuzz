@@ -32,7 +32,7 @@ function timestampFormatter(timestamp: string): string {
 
 export default function ChatBox({ role = "user", date, imgSrc, content, title }: ChatBox) {
 	const direction = /[\u0590-\u083F\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(content) ? "rtl" : "ltr";
-	const html = useMemo(() => DOMPurify.sanitize(marked.parse(content).toString()), [content]);
+	const html = useMemo(() => DOMPurify.sanitize(marked.parse(content).toString(), { ADD_ATTR: ["target"] }), [content]);
 	const isCompleting = useAppStore((s) => s.isCompleting);
 	return (
 		<>
@@ -65,11 +65,11 @@ export default function ChatBox({ role = "user", date, imgSrc, content, title }:
 									onClick={async (e) => {
 										const button = e.target instanceof Element ? e.target.closest<HTMLButtonElement>("[data-copy-code]") : null;
 										const code = button?.closest(".code-block")?.querySelector("code");
-										if (!button || !code) return;
+										if (!button || !code || button.dataset.copied) return;
 										try {
 											await navigator.clipboard.writeText((code.textContent ?? "").replace(/\n$/, ""));
-											button.textContent = "Copied";
-											setTimeout(() => (button.textContent = "Copy"), 1500);
+											button.dataset.copied = "true";
+											setTimeout(() => delete button.dataset.copied, 1500);
 										} catch {
 											toast.error("Failed to copy!");
 										}

@@ -113,3 +113,47 @@ Every rendered code block in an assistant message carries an always-visible head
 - `Copied` text swap is not guaranteed to be announced by every screen reader; the button keeps its accessible name "Copy code" via `aria-label`. Acceptable for now.
 - Rapid double-click starts a second 1.5s revert timer; the label may revert early. Negligible.
 - Clipboard API needs a secure context; failure falls back to the error toast only (same as the existing message copy button).
+
+---
+
+# Increment: copy button icon + links open in a new tab
+
+Status: approved by user (2026-12-27), as written.
+
+## Goal
+
+The code block Copy button shows a leading copy icon next to its `Copy` label, and swaps both to a check icon and `Copied` for ~1.5s on success. Every markdown link in an assistant message opens in a new tab (`target="_blank" rel="noopener noreferrer"`). Everything else stays as today.
+
+## Agreed / decided (marked as planner calls)
+
+- Icons are inline `<svg>` in the renderer string, not the React components: `src/lib/highlight.ts` emits HTML strings, and `check.tsx` relies on an SVG `<mask id>` that would be duplicated across code blocks. Use the two `path d` strings from `src/components/icons/copy.tsx` and `check.tsx` (unmasked check path), `viewBox="0 0 24 24"`, `fill="currentColor"`, `aria-hidden="true"`. No `focusable` attr (legacy IE only).
+- Button content: copy svg + `<span>` `Copy`, check svg + `<span>` `Copied`. Visibility toggled purely by a `data-copied` attribute on the button (`[data-copied]` CSS shows the check state, hides the copy state). Handler only sets/removes `button.dataset.copied`; no `textContent` writes, so the icon is not wiped.
+- Accessible name stays `aria-label="Copy code"` in both states (same limitation as the text flip today: success is not announced). Not changed.
+- Links: add a `link` renderer in `src/lib/highlight.ts` that delegates to marked's own default (`marked.Renderer.prototype.link.call(this, token)`) and injects `target="_blank" rel="noopener noreferrer"` into the returned `<a ` tag. Delegating keeps marked's href cleaning (`javascript:` dropped) and escaping; do not reimplement it. Autolinks go through the same renderer.
+- `target` is not in DOMPurify's default allow-list -> add `ADD_ATTR: ["target"]` to the `DOMPurify.sanitize(...)` call in `ChatBox.tsx` (`rel` is already allowed).
+- Category badge, icon-only button, middle-click/modifier behavior changes, and rel/target on raw HTML `<a>` emitted by the model are out of scope.
+
+## Non-goals
+
+- No icon-only button (label `Copy` / `Copied` stays visible), no tooltip, no icon animation, no new dependency, no change to clipboard logic or the error toast, no styling change to the header bar height, no link styling change, no `open in new tab` icon, no DOMPurify hook, no change to `_client.tsx`, the markdown CSS palette, or the Next.js agent blocks.
+
+## Files to touch
+
+- `src/lib/highlight.ts` — button markup (2 svgs + 2 spans, same button attrs), check/copy svg constants, `link` renderer.
+- `src/components/dashboard/ChatBox.tsx` — `ADD_ATTR: ["target"]` on `DOMPurify.sanitize`; click handler toggles `data-copied` instead of `textContent`.
+- `src/components/dashboard/markdown.css` — icon sizing/gap inside `.code-block-copy`, show/hide rules driven by `[data-copied]`.
+
+## Tasks
+
+1. **Markup + feedback** in `src/lib/highlight.ts` and `ChatBox.tsx`. Acceptance: one-off `npx tsx` check (no committed test) shows the button contains both svgs (paths byte-identical to the icon components' `d` values), both label spans, and still `type="button"`, `data-copy-code`, `aria-label="Copy code"`; clicking Copy sets `data-copied`, the 1.5s timer removes it, a second click within the window still reverts after its own timer (or the first timer, no stuck state); `textContent` is never written; a failing clipboard still shows the error toast and does not set `data-copied`.
+2. **Link renderer** in `src/lib/highlight.ts` + `ADD_ATTR` in `ChatBox.tsx`. Acceptance: one-off `npx tsx` check shows `[a](https://example.com)` and a bare autolink render as `<a href="..." target="_blank" rel="noopener noreferrer">`; a `javascript:alert(1)` link stays neutralized (no `href` kept, no `target` injecting anything); a link with a title renders valid markup; a title/href containing `"` or `<` is escaped; `DOMPurify.sanitize` output in the running DOM keeps `target`, `rel`, `href` and drops nothing else.
+3. **Icon styling** in `markdown.css`. Acceptance: at rest the Copy button shows copy icon + `Copy` on one line, vertically centered, icon ~1em of the label text, gap small; on `[data-copied]` the check icon + `Copied` show and the copy icon + `Copy` are hidden; header height, header background and `pre`/scrollbar rules unchanged; hover and `:focus-visible` colors still apply to icon and label; button min tap target stays >= ~2rem; no rule affects links, inline code or other button elements.
+4. **End-to-end check.** Acceptance: `npx tsc --noEmit` and `npm run lint` pass (and `next build` if env allows); in the running app a streamed reply with a code block shows the icon at rest, clicking shows check icon + `Copied` then reverts after ~1.5s, pasted clipboard content equals the block source (no `Copy`/`Copied` text leaked into it), a markdown link and an autolink open in a new tab with `rel="noopener noreferrer"`, an old saved conversation still renders icons and links correctly, mobile width keeps header readable, no console or hydration warnings.
+
+## Risks / open questions
+
+- Raw HTML `<a ...>` emitted directly by the model goes through DOMPurify only, so it will not get `target="_blank"`; markdown links and autolinks will. Accepted; a DOMPurify `afterSanitizeAttributes` hook is the later fix if all anchors must be covered.
+- `[data-copied]` is recreated (and reset to defaults) on every streaming chunk, same as the existing `Copied` text flip; a mid-stream success state can vanish. Accepted.
+- Adding `target` to `ADD_ATTR` lets model-authored raw HTML also set `target`; DOMPurify still strips scripts/handlers and `rel` is left to the model on that path. Accepted.
+- Overriding the `link` renderer by delegating to `marked.Renderer.prototype.link` depends on marked's internal default method; a marked major upgrade should re-check this renderer (covered by task 2's check). The `.replace("<a ", ...)` fires only on an actual anchor tag, so the `javascript:`-stripped case (plain text return) is untouched.
+- Inline svgs duplicate the two `d` strings from `src/components/icons/`; if those icons are redrawn, `highlight.ts` copies drift silently. Accepted (they are static icons); a shared plain-path constant file is the later fix if more HTML-string icons appear.
