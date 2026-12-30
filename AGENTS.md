@@ -157,3 +157,70 @@ The code block Copy button shows a leading copy icon next to its `Copy` label, a
 - Adding `target` to `ADD_ATTR` lets model-authored raw HTML also set `target`; DOMPurify still strips scripts/handlers and `rel` is left to the model on that path. Accepted.
 - Overriding the `link` renderer by delegating to `marked.Renderer.prototype.link` depends on marked's internal default method; a marked major upgrade should re-check this renderer (covered by task 2's check). The `.replace("<a ", ...)` fires only on an actual anchor tag, so the `javascript:`-stripped case (plain text return) is untouched.
 - Inline svgs duplicate the two `d` strings from `src/components/icons/`; if those icons are redrawn, `highlight.ts` copies drift silently. Accepted (they are static icons); a shared plain-path constant file is the later fix if more HTML-string icons appear.
+
+---
+
+# Increment: AI web search tool (Gemini Google Search) + "Searching..." indicator
+
+Status: requested by user (2026-12-29), planner spec as written. Owner: Builder + Tester.
+
+## Goal
+
+When the user's prompt needs current/external information, the assistant searches the web with Gemini's built-in Google Search tool, waits for the result, and continues the answer in the same streamed reply. While the search runs, the streaming assistant message shows a transient `Searching...` row. The tool name `google_search` appears in the system instructions. Everything else (text streaming, persistence, markdown) stays as today.
+
+## Agreed / decided (marked as planner calls)
+
+- **Path: Interactions API, not the standard generateContent path.** `const model = google.interactions("gemini-3.5-flash")` with `tools: { google_search: google.tools.googleSearch({}) }`. Reason: verified in installed `@ai-sdk/google@4.0.19` that the standard `google(...)` path emits no `tool-call`/`tool-result` stream parts for `google_search` (only grounding metadata / optional sources), so there is nothing to drive a `Searching...` indicator. `google.interactions(...)` emits real provider-executed `tool-call`/`tool-result` parts with toolName `google_search`, which `toUIMessageStream` maps to `tool-input-available` / `tool-output-available` UI chunks; `useCompletion` ignores those chunks and keeps accumulating `text-delta` as before.
+- **No `stopWhen` change.** The tool is provider-executed inside the single Gemini call; text follows in the same stream. Default one-step limit stays. No client-side `execute` function, no custom tool.
+- **Instructions**: append one sentence to `instructions(personality)` naming `google_search` and when to use it (current events, real-time or external facts, anything after training cutoff) and when not to (no search needed). Existing personality text unchanged. Included because the user explicitly asked for the tool name in the instructions; harmless for a provider-executed tool.
+- **Persistence unchanged and tool-free**: `accumulatedContent` stays fed only by `text-delta` chunks, `onEnd` uses `accumulatedContent || event.text` (text only), `onAbort` persists `accumulatedContent`. Tool calls/results/sources never enter `messages.content`. No DB, store, or message-action changes.
+- **Indicator, minimal approach: keep `useCompletion`; wrap its `fetch` option** in `DashboardContext.tsx`. The wrapper calls `fetch`, returns the original `Response` untouched (bytes pass through unchanged), and reads `res.clone().body` in the background (guarded: skip if no body; swallow read errors). It splits lines, parses `data: ` JSON, and feeds each line to a small pure helper.
+  - Pure helper (new `src/lib/search-stream.ts`, few lines): given a line and a `Set<string>` of open tool call ids, on `tool-input-available` with `toolName === "google_search"` add `toolCallId`; on `tool-output-available` remove `toolCallId`; ignore every other chunk type, other tool names, malformed/partial JSON, blank lines. A set (not a boolean) so parallel/back-to-back searches track correctly.
+  - State: `isSearching: boolean` in `DashboardContextProvider` (true while the open-id set is non-empty), cleared on completion finish, error, `stopPromptProcess`, and reset to false in `startCompletionAction`. Exposed in the existing context value so `ChatBox` can read it from `useDashboardActions()` (it already reads `isCompleting` from the store; no store shape change).
+- **Indicator UI in `ChatBox.tsx`** (assistant branch only, guarded by `role === "assistant" && isCompleting === "COMPLETING" && isSearching`):
+  - empty state (`!content`): show the `Searching...` row (reuse the existing `<Loader className="size-24" />` row pattern used for `Generating response...`) instead of `Generating response...`;
+  - content already streamed before the search: show the same small `Searching...` row above the markdown inside the glass box.
+  - Tailwind classes copied from the existing row; no `markdown.css` change expected. Never persisted, never part of `message.content`, never shown on reloaded messages or user messages.
+- **Error handling**: provider/tool rejection surfaces through the existing stream error path (`handleCompletionError` toast); clear `isSearching` there. No silent fallback to `google(...)`. If the interactions endpoint fails with the user's key, the route's existing try/catch returns 500 and the user sees the toast. Stop and report if this happens (risk below).
+
+## Non-goals
+
+- No custom search tool, no `execute` function, no search API key, no new dependency, no `package.json` / lockfile change.
+- No rendering of tool calls, search results, citations or sources; no link list UI; no "searched N times" chrome.
+- No `useChat` / UIMessage-parts migration; no changes to `useCompletion` protocol, body shape, or request body.
+- No history sent to the model (existing single-prompt limitation), no multi-step client loop, no persistence/DB/store schema changes, no changes to `src/store/messageActions.ts`, `src/app/(dashboard)/chat/[conversation_id]/_client.tsx`, user messages, markdown CSS palette, copy button, links, or the Next.js agent blocks in this file.
+- No committed tests (repo has no test runner); one-off `npx tsx` checks only.
+- No retry/fallback to the standard `google(...)` path inside the route.
+
+## Files to touch
+
+- `src/database/instructions.ts` — append the `google_search` instruction sentence.
+- `src/app/api/chat/route.ts` — `google.interactions(...)` model + `tools: { google_search: google.tools.googleSearch({}) }`.
+- `src/lib/search-stream.ts` (new) — pure SSE line -> open tool call id set helper.
+- `src/contexts/DashboardContext.tsx` — `fetch` wrapper in `completionOptions`, `isSearching` state + clearing points, expose in context value.
+- `src/components/dashboard/ChatBox.tsx` — `Searching...` row in the assistant branch.
+- Not touched: `package.json` + lockfile, `src/components/dashboard/markdown.css`, `_client.tsx`, `src/lib/highlight.ts`, store/actions, Next.js agent blocks at the top of this file.
+
+## Tasks
+
+1. **Instructions line** in `src/database/instructions.ts`. Acceptance: `instructions(personality)` output still contains the existing personality sentence verbatim plus one sentence containing the literal tool name `google_search`, saying when to use it (current events / real-time or external facts / anything needing fresh web info) and when not to (no search needed); no other tool names mentioned; `npx tsc --noEmit` and `npm run lint` pass.
+
+2. **Route: Interactions model + Google Search tool** in `src/app/api/chat/route.ts`. Acceptance: `google.interactions("gemini-3.5-flash")` and `tools: { google_search: google.tools.googleSearch({}) }` type-check with the installed packages; `instructions`, `prompt`, `abortSignal`, `onChunk`, `onEnd`, `onAbort`, persistence, and response wiring unchanged. In the running app a search-triggering prompt (e.g. "what happened in the news today?") returns a streamed answer with HTTP 200; a raw stream capture (devtools network or temporary log, not committed) shows `tool-input-available` and `tool-output-available` chunks with `toolName: "google_search"` `providerExecuted: true` and text in `text-delta` chunks; the persisted `messages.content` row is plain answer text with no tool JSON/ids/markup; a non-search prompt ("say hello") still answers as before and emits no `google_search` chunks. If the interactions endpoint is rejected for the configured/user API key or model id (non-200, provider error), stop and report the exact error rather than changing approach.
+
+3. **Stream scanner + state** (`src/lib/search-stream.ts` + `src/contexts/DashboardContext.tsx`). Acceptance: one-off `npx tsx` check (no committed test) on the pure helper: a `tool-input-available` `data:` line with `toolName: "google_search"` adds the `toolCallId`; its `tool-output-available` line removes it; a different `toolName` is ignored; `text-delta`, `finish`, empty lines, partial/malformed JSON, and unknown chunk types are ignored without throwing; two interleaved tool call ids both tracked and removed independently. In the app: bytes returned to `useCompletion` are unchanged (assistant text identical to before the change); while a search runs `isSearching` is true and turns false on `tool-output-available`; it is false at the start of every new prompt, false after finish, error, and `stopPromptProcess`; no `Searching...` ever appears for a no-search reply; no console warnings.
+
+4. **Indicator UI** in `src/components/dashboard/ChatBox.tsx`. Acceptance: during a search on the streaming assistant message, the empty state shows the `Searching...` row (Loader + text, existing row classes) instead of `Generating response...`; if text already streamed before the second search, a small `Searching...` row appears above the markdown inside the glass box; when the search result arrives and text streams, the row disappears with no layout jump; indicator never renders on user messages, on finished messages, or on a reloaded conversation; readable at mobile width; no `markdown.css` changes needed.
+
+5. **End-to-end check** (Tester with Builder). Acceptance: `npx tsc --noEmit` and `npm run lint` pass (`next build` if env allows); manual chat with a current-events prompt shows `Searching...` then the answer, streamed without console or hydration warnings; a plain prompt shows no indicator and no behavior change; aborting mid-search clears the indicator and the partial or empty message persists without tool junk; reloading an old conversation and the just-finished one shows the plain answer with no indicator; markdown code blocks, copy buttons, links and `target="_blank"` still work; DB `messages.content` has no tool call/result content; custom user-supplied API key path checked if available.
+
+## Risks / open questions
+
+- **Interactions API availability — verify first in task 2.** `google.interactions("gemini-3.5-flash")` + `google.tools.googleSearch({})` mapping is verified only from installed package source (`@ai-sdk/google@4.0.19`), not runtime-tested with the user's key or against the live Google endpoint. If the key or model does not support the Interactions endpoint/tool, the whole chat route fails (existing catch -> 500 -> error toast), not just search; there is no fallback in this increment. Later fallback if it fails: revert to `google(...)` + `googleSearch` tool and drop the `Searching...` indicator (grounding would still work server-side without observable tool chunks).
+- Streaming chunk names/shape for Interactions tool events (`tool-input-available` / `tool-output-available`, `toolName` literally `"google_search"`) are from package source only; task 2's raw stream capture confirms; if the literal differs, adjust the helper's match (not the approach).
+- If Gemini emits the whole tool call at once (no partial input stream), `Searching...` appears slightly after the search begins and likely flashes briefly for fast searches. Accepted; no minimum display duration added.
+- `Searching...` only appears when the model chooses to call `google_search`; a prompt that could be answered from memory without searching shows no indicator. Accepted (model decides automatically per user).
+- Custom API key users may not have Google Search grounding enabled on their key/plan; failure would surface as the existing error toast. Not separately handled.
+- Teeing via `res.clone()` doubles memory of the SSE body for the duration of the stream (small text stream). Accepted; if clone is unsupported or body is null the wrapper skips scanning and the indicator simply never shows, chat still works.
+- React StrictMode/dev double-invoke of the wrapper only affects the request made at call time; the scanner is stateless per request and state resets on new prompts. No dedupe logic added.
+- The instruction mentions `google_search`, so the model may occasionally narrate that it is searching; that text is ordinary assistant output. Accepted.
+- Interactions API provider metadata / sources are not forwarded to the client (default `sendSources: false`); no UI for them as recorded in non-goals.

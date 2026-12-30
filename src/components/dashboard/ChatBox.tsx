@@ -13,12 +13,13 @@ import { marked } from "marked";
 import "@/lib/highlight";
 import { useMemo } from "react";
 import "./markdown.css";
-import { useAppStore } from "@/contexts/DashboardContext";
+import { useAppStore, useDashboardActions } from "@/contexts/DashboardContext";
 
 interface ChatBox extends Pick<Message, "content" | "role"> {
 	imgSrc: string;
 	date?: string;
 	title?: string;
+	isLast?: boolean;
 }
 
 function timestampFormatter(timestamp: string): string {
@@ -30,10 +31,12 @@ function timestampFormatter(timestamp: string): string {
 	return `${day} ${month} ▪ ${hours}:${minutes}`;
 }
 
-export default function ChatBox({ role = "user", date, imgSrc, content, title }: ChatBox) {
+export default function ChatBox({ role = "user", date, imgSrc, content, title, isLast = false }: ChatBox) {
 	const direction = /[\u0590-\u083F\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(content) ? "rtl" : "ltr";
 	const html = useMemo(() => DOMPurify.sanitize(marked.parse(content).toString(), { ADD_ATTR: ["target"] }), [content]);
 	const isCompleting = useAppStore((s) => s.isCompleting);
+	const { isSearching } = useDashboardActions();
+	const showSearching = role === "assistant" && isCompleting === "COMPLETING" && isSearching && isLast;
 	return (
 		<>
 			{role === "assistant" ? (
@@ -55,10 +58,16 @@ export default function ChatBox({ role = "user", date, imgSrc, content, title }:
 						{!content && isCompleting === "COMPLETING" ? (
 							<div className="flex items-center gap-8">
 								<Loader className="size-24" />
-								<span className="text-typo-light-gray">Generating response...</span>
+								<span className="text-typo-light-gray">{showSearching ? "Searching..." : "Generating response..."}</span>
 							</div>
 						) : (
 							<>
+								{showSearching && (
+									<div className="flex items-center gap-8 mb-12 max-xl:mb-11! max-lg:mb-10! max-md:mb-9! max-sm:mb-8! max-xs:mb-7!">
+										<Loader className="size-24" />
+										<span className="text-typo-light-gray">Searching...</span>
+									</div>
+								)}
 								<div
 									className="markdown-body *:mb-12! max-xl:*:mb-11! max-lg:*:mb-10! max-md:*:mb-9! max-sm:*:mb-8! max-xs:*:mb-7!"
 									dir={direction}

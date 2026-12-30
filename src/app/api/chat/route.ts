@@ -8,10 +8,42 @@ import {
 	updateMessage
 } from "@/database/actions";
 import { instructions } from "@/database/instructions";
-import { createUIMessageStreamResponse, streamText, toUIMessageStream } from "ai";
+import { createUIMessageStreamResponse, streamText, toUIMessageStream, type UIMessageChunk } from "ai";
 import { env } from "@/utils/env";
 
 const MAX_PROMPT_LENGTH = 8000;
+
+const createSearchStatusTransform = () => {
+	const openToolCalls = new Set<string>();
+	return new TransformStream<UIMessageChunk, UIMessageChunk>({
+		transform(chunk, controller) {
+			const stopSearching = () => {
+				if (openToolCalls.size === 0) return;
+				openToolCalls.clear();
+				controller.enqueue({ type: "data-search", data: { searching: false } });
+			};
+
+			if (chunk.type === "tool-input-available" && chunk.toolName === "google_search") {
+				openToolCalls.add(chunk.toolCallId);
+				controller.enqueue({ type: "data-search", data: { searching: true } });
+				return;
+			}
+			if (
+				(chunk.type === "tool-output-available" || chunk.type === "tool-output-error") &&
+				openToolCalls.has(chunk.toolCallId)
+			) {
+				openToolCalls.delete(chunk.toolCallId);
+				controller.enqueue({ type: "data-search", data: { searching: false } });
+				return;
+			}
+			if (chunk.type.startsWith("tool-")) return;
+			if (chunk.type === "finish" || chunk.type === "abort" || chunk.type === "error") {
+				stopSearching();
+			}
+			controller.enqueue(chunk);
+		}
+	});
+};
 
 export async function POST(req: Request) {
 	const { user, error: authError } = await getUser();
@@ -83,7 +115,7 @@ export async function POST(req: Request) {
 		const google = createGoogle({
 			apiKey: (api_key as string | undefined) || GOOGLE_GENERATIVE_AI_API_KEY
 		});
-		const model = google("gemini-3.5-flash");
+		const model = google.interactions("gemini-3.5-flash");
 
 		let accumulatedContent = "";
 		let persisted = false;
@@ -108,6 +140,7 @@ export async function POST(req: Request) {
 
 		const { stream } = streamText({
 			model,
+			tools: { google_search: google.tools.googleSearch({}) },
 			abortSignal: req.signal,
 			instructions: instructions(data[0]),
 			prompt: prompt.trim(),
@@ -125,7 +158,7 @@ export async function POST(req: Request) {
 		});
 
 		return createUIMessageStreamResponse({
-			stream: toUIMessageStream({ stream })
+			stream: toUIMessageStream({ stream }).pipeThrough(createSearchStatusTransform())
 		});
 	} catch (error) {
 		console.error(error);

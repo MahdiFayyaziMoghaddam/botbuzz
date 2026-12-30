@@ -28,7 +28,7 @@ export default function Client({ conversation_id, messages: msgs }: { conversati
 
 	return (
 		<>
-			{conversationMessages.map((message) => (
+			{conversationMessages.map((message, index) => (
 				<ChatBox
 					key={message.id}
 					role={message.role}
@@ -36,6 +36,7 @@ export default function Client({ conversation_id, messages: msgs }: { conversati
 					title={message.role === "user" ? userInfo.name : personality?.name || "assistant"}
 					imgSrc={message.role === "user" ? userAvatar : personality?.image || ""}
 					content={message.content}
+					isLast={index === conversationMessages.length - 1}
 				/>
 			))}
 		</>

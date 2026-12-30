@@ -7,6 +7,7 @@ import {
 	getMessages
 } from "@/database/actions";
 import useLoadingToast from "@/hooks/useLoadingToast";
+import { searchStatusFromLine } from "@/lib/search-stream";
 import { AppStore, createAppStore } from "@/store";
 import type { Conversation, Subscription } from "@/types/database";
 import type { State } from "@/types/store";
@@ -24,6 +25,7 @@ interface Context {
 	updateUserPlanAction: (id: Subscription["id"]) => Promise<void>;
 	updateUserInfoAction: (userInfo: UserInfo) => Promise<void>;
 	updateUserNotificationAction: (notification: boolean) => void;
+	isSearching: boolean;
 	sendPromptProcess: (prompt?: string) => Promise<void>;
 	stopPromptProcess: () => void;
 	updateUserAPIkeyAction: (apiKey: string) => Promise<void>;
@@ -77,13 +79,62 @@ export const DashboardContextProvider = ({
 	const router = useRouter();
 	const activeStreamConversationId = useRef<string | null>(null);
 	const sendingRef = useRef(false);
+	const searchScanToken = useRef(0);
+	const [isSearching, setIsSearching] = useState(false);
 	useLoadingToast(pendingMessage, isPending);
+
+	const scanSearchStream = useCallback(async (response: Response, token: number) => {
+		const isCurrent = () => token === searchScanToken.current;
+		let clone: Response;
+		try {
+			clone = response.clone();
+		} catch {
+			return;
+		}
+		const body = clone.body;
+		if (!body) return;
+		const reader = body.getReader();
+		const decoder = new TextDecoder();
+		let buffer = "";
+		try {
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				buffer += decoder.decode(value, { stream: true });
+				const lines = buffer.split(/\r?\n/);
+				buffer = lines.pop() ?? "";
+				for (const line of lines) {
+					if (!isCurrent()) return;
+					const searching = searchStatusFromLine(line);
+					if (searching !== null) setIsSearching(searching);
+				}
+			}
+			buffer += decoder.decode();
+			const searching = searchStatusFromLine(buffer);
+			if (searching !== null && isCurrent()) setIsSearching(searching);
+		} catch {
+			// Best-effort: the indicator simply stops updating if scanning fails.
+		}
+	}, []);
+
+	const fetchWithSearchStatus = useCallback<typeof fetch>(
+		(input, init) => {
+			const token = ++searchScanToken.current;
+			return fetch(input, init).then((response) => {
+				void scanSearchStream(response, token);
+				return response;
+			});
+		},
+		[scanSearchStream]
+	);
 
 	const handleCompletionFinish = useCallback(
 		(_prompt: string, completion: string) => {
 			const conversationId = activeStreamConversationId.current;
 			if (conversationId && completion) updateLastMessage(completion, conversationId);
 			activeStreamConversationId.current = null;
+			searchScanToken.current += 1;
+			setIsSearching(false);
 			setCompleting("NOT_COMPLETED");
 		},
 		[setCompleting, updateLastMessage]
@@ -92,6 +143,8 @@ export const DashboardContextProvider = ({
 	const handleCompletionError = useCallback(
 		(error: Error) => {
 			activeStreamConversationId.current = null;
+			searchScanToken.current += 1;
+			setIsSearching(false);
 			setCompleting("NOT_COMPLETED");
 			toast.error(error.message);
 		},
@@ -101,10 +154,11 @@ export const DashboardContextProvider = ({
 	const completionOptions = useMemo(
 		() => ({
 			api: "/api/chat",
+			fetch: fetchWithSearchStatus,
 			onFinish: handleCompletionFinish,
 			onError: handleCompletionError
 		}),
-		[handleCompletionFinish, handleCompletionError]
+		[fetchWithSearchStatus, handleCompletionFinish, handleCompletionError]
 	);
 
 	const { complete, stop, completion } = useCompletion(completionOptions);
@@ -306,6 +360,7 @@ export const DashboardContextProvider = ({
 	const startCompletionAction = useCallback(
 		(prompt: string, conversationId?: string) => {
 			activeStreamConversationId.current = conversationId ?? null;
+			setIsSearching(false);
 			setCompleting("COMPLETING");
 			complete(prompt, {
 				body: {
@@ -322,11 +377,7 @@ export const DashboardContextProvider = ({
 		async (prompt?: string) => {
 			const promptToSend = (prompt ?? userPrompt).trim();
 
-			if (
-				!promptToSend ||
-				sendingRef.current ||
-				store.getState().isCompleting === "COMPLETING"
-			) {
+			if (!promptToSend || sendingRef.current || store.getState().isCompleting === "COMPLETING") {
 				return;
 			}
 
@@ -415,6 +466,8 @@ export const DashboardContextProvider = ({
 
 	const stopPromptProcess = useCallback(() => {
 		activeStreamConversationId.current = null;
+		searchScanToken.current += 1;
+		setIsSearching(false);
 		stop();
 		setCompleting("NOT_COMPLETED");
 	}, [stop, setCompleting]);
@@ -447,6 +500,7 @@ export const DashboardContextProvider = ({
 			updateUserPlanAction,
 			updateUserInfoAction,
 			updateUserNotificationAction,
+			isSearching,
 			sendPromptProcess,
 			stopPromptProcess,
 			updateUserAPIkeyAction
@@ -458,6 +512,7 @@ export const DashboardContextProvider = ({
 			updateUserPlanAction,
 			updateUserInfoAction,
 			updateUserNotificationAction,
+			isSearching,
 			sendPromptProcess,
 			stopPromptProcess,
 			updateUserAPIkeyAction
